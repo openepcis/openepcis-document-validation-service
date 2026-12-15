@@ -1,4 +1,9 @@
 quarkus:
+  jaxb:
+    # models 0.9.7: ProductXMLImpl names "image" in propOrder for its field "images", so a JAXB context
+    # holding the GS1 Web Vocabulary classes cannot be built and every problem answer as XML fails with 500;
+    # the validation service never writes those classes as XML.
+    exclude-classes: io.openepcis.model.gs1webvocab.*
   swagger-ui:
     always-include: true
   http:
