@@ -53,7 +53,7 @@ public abstract class AbstractValidationTest {
 
                             // test for strings in JSON only
                             if (ContentType.JSON.equals(accept)) {
-                                assertEquals("NotSupportedException", response.jsonPath().get("type"));
+                                assertEquals("epcisException:UnsupportedMediaTypeException", response.jsonPath().get("type"));
                                 assertEquals(
                                         "The content-type header value did not match the value in @Consumes",
                                         response.jsonPath().get("detail"));
