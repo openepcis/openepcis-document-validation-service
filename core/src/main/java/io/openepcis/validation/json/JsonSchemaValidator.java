@@ -21,9 +21,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.networknt.schema.JsonSchema;
-import com.networknt.schema.JsonSchemaFactory;
-import com.networknt.schema.ValidationMessage;
+import com.networknt.schema.*;
 import io.openepcis.constants.EPCIS;
 import io.openepcis.reactive.publisher.ObjectNodePublisher;
 import io.openepcis.validation.Validator;
@@ -51,15 +49,27 @@ public class JsonSchemaValidator implements Validator {
 
     // Errors below here belong to the body, which is validated event by event instead.
     private static final String BODY_PREFIX = "$." + EPCIS.EPCIS_BODY_IN_CAMEL_CASE;
-    private static final String EVENT_SCHEMA_REF = "{\"$ref\":\"resource:/json-schema/epcis-json-schema.json#/definitions/EPCIS-Document-Event\"}";
+    // Bundled classpath resources, so validation never reaches the network
+    // Switches on type: EPCISDocument, EPCISQueryDocument or a bare event
+    static final SchemaLocation DOCUMENT_SCHEMA = SchemaLocation.of("resource:/json-schema/modular-EPCIS-JSON-schema.json");
+    // One event of an event list
+    static final SchemaLocation EVENT_SCHEMA = SchemaLocation.of("resource:/json-schema/epcis-json-schema.json#/definitions/EPCIS-Document-Event");
+    // GE_/LT_/EQ_ style query, not a document
+    static final SchemaLocation QUERY_PARAMETER_SCHEMA = SchemaLocation.of("resource:/json-schema/modified-query-schema.json");
+
+    // One shared instance: the factory compiles a cached schema again when it is asked with another config
+    private static final SchemaValidatorsConfig SCHEMA_CONFIG = SchemaValidatorsConfig.builder()
+            .pathType(PathType.LEGACY)
+            .errorMessageKeyword("message")
+            .nullableKeywordEnabled(true)
+            .build();
+
     private static final int PRESCAN_LIMIT = 65536;
     private static final JsonErrorFormatter FORMATTER = new JsonErrorFormatter();
 
     private final ObjectMapper mapper;
     private final JsonFactory prescanFactory;
-    private final JsonSchema documentSchema;       // switches on type: EPCISDocument or EPCISQueryDocument
-    private final JsonSchema queryParameterSchema; // GE_/LT_/EQ_ style query, not a document
-    private final JsonSchema eventSchema;
+    private final JsonSchemaFactory schemaFactory;
     private final int maxReportedErrors;
 
     // Kept so existing callers and tests compile without passing configuration.
@@ -71,19 +81,19 @@ public class JsonSchemaValidator implements Validator {
                                final JsonSchemaFactory validatorFactory,
                                final int maxReportedErrors) {
         this.mapper = objectMapper;
+        this.schemaFactory = validatorFactory;
         this.maxReportedErrors = maxReportedErrors > 0 ? maxReportedErrors : ValidationDefaults.MAX_REPORTED_ERRORS;
 
         // the pre-scan must not close the body, the publisher still has to read it
         this.prescanFactory = new JsonFactory().disable(JsonParser.Feature.AUTO_CLOSE_SOURCE);
-
-        // every schema is a bundled classpath resource, so validation never reaches the network
-        this.documentSchema = loadSchema(validatorFactory, "/json-schema/modular-EPCIS-JSON-schema.json");
-        this.queryParameterSchema = loadSchema(validatorFactory, "/json-schema/modified-query-schema.json");
-        this.eventSchema = validatorFactory.getSchema(EVENT_SCHEMA_REF);
     }
 
-    private JsonSchema loadSchema(final JsonSchemaFactory validationFactory, final String path) {
-        return validationFactory.getSchema(getResourceAsStream(path));
+    /**
+     * Loads the schema on first use, later calls get the same one from the cache of the factory.
+     * Share one factory between validators, a new factory starts with an empty cache.
+     */
+    JsonSchema schema(final SchemaLocation location) {
+        return schemaFactory.getSchema(location, SCHEMA_CONFIG);
     }
 
     @Override
@@ -107,7 +117,7 @@ public class JsonSchemaValidator implements Validator {
 
                 // there is no type EPCISDocument/EPCISQueryDocument: a literal query when one was asked for, else a document missing its type
                 if (type == null) {
-                    return single(body, queryRequested ? queryParameterSchema : documentSchema);
+                    return single(body, schema(queryRequested ? QUERY_PARAMETER_SCHEMA : DOCUMENT_SCHEMA));
                 }
 
                 // if type is EPCISDocument/EPCISQueryDocument then use ObjectNodePublisher to stream and validate event-by-event from eventsList
@@ -116,7 +126,7 @@ public class JsonSchemaValidator implements Validator {
                 }
 
                 // If none match then treat is as bareEvent
-                return single(body, documentSchema);
+                return single(body, schema(DOCUMENT_SCHEMA));
             } catch (Exception exception) {
                 return Multi.createFrom().failure(new SchemaValidationException("Exception occurred during validation against EPCIS JSON " + label + " schema : " + exception.getMessage(), exception));
             }
@@ -170,6 +180,8 @@ public class JsonSchemaValidator implements Validator {
     private Multi<ValidationError> streamDocument(final InputStream body, final String documentType) throws IOException {
         // Path to read get the eventsList
         final String eventListPath = EPCIS.EPCIS_QUERY_DOCUMENT.equals(documentType) ? EPCIS.QUERY_EVENT_LIST_PATH : EPCIS.CAPTURE_EVENT_LIST_PATH;
+        final JsonSchema documentSchema = schema(DOCUMENT_SCHEMA);
+        final JsonSchema eventSchema = schema(EVENT_SCHEMA);
         final AtomicInteger nextEvent = new AtomicInteger();
         final AtomicBoolean headerSeen = new AtomicBoolean();
         final AtomicLong kept = new AtomicLong();
@@ -187,8 +199,8 @@ public class JsonSchemaValidator implements Validator {
                     //Validate header or event depending on type separately
                     return Multi.createFrom().iterable(
                             header
-                                    ? validateHeader(node)
-                                    : validateEvent(node, eventListPath, nextEvent.getAndIncrement()));
+                                    ? validateHeader(node, documentSchema)
+                                    : validateEvent(node, eventSchema, eventListPath, nextEvent.getAndIncrement()));
                 })
                 // no header means no @context, even when events came through
                 .onCompletion().continueWith(() -> headerSeen.get() ? List.<ValidationError>of() : List.of(unreadable()))
@@ -200,7 +212,7 @@ public class JsonSchemaValidator implements Validator {
     }
 
     // Validates the header/envelope against GS1 schema by adding empty eventsList so it validates
-    private List<ValidationError> validateHeader(final ObjectNode header) {
+    private List<ValidationError> validateHeader(final ObjectNode header, final JsonSchema documentSchema) {
         header.putObject(EPCIS.EPCIS_BODY_IN_CAMEL_CASE);
         final List<ValidationError> envelope = new ArrayList<>();
         for (final ValidationError error : FORMATTER.format(null, documentSchema.validate(header))) {
@@ -214,6 +226,7 @@ public class JsonSchemaValidator implements Validator {
 
 
     private List<ValidationError> validateEvent(final ObjectNode event,
+                                                final JsonSchema eventSchema,
                                                 final String eventListPath,
                                                 final int index) {
         final Set<ValidationMessage> messages = eventSchema.validate(event);

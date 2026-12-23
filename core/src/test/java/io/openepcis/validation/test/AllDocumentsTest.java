@@ -23,18 +23,25 @@ import io.openepcis.constants.EPCISDocumentType;
 import io.openepcis.constants.EPCISVersion;
 import io.openepcis.validation.SchemaValidator;
 import io.openepcis.validation.model.ValidationError;
+import io.smallrye.mutiny.Multi;
+import io.smallrye.mutiny.Uni;
+import io.smallrye.mutiny.infrastructure.Infrastructure;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,6 +55,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Documents in an Invalid folder must report errors, all others must report none.
  */
 class AllDocumentsTest {
+    private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final String RESOURCE_INDEX = "openepcis-test-resources.list";
 
     // Top level folder of the document -> versions it is validated with
@@ -67,9 +75,9 @@ class AllDocumentsTest {
             "2.0/EPCIS/XML/Query/JumbledFieldsOrder.xml");
 
     private final ObjectMapper mapper = new ObjectMapper();
-    private final SchemaValidator validator =
-            new SchemaValidator(mapper, JsonSchemaFactory.builder(JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7))
-                    .jsonNodeReader(JsonNodeReader.builder().jsonMapper(mapper).build()).build());
+    private final JsonSchemaFactory schemaFactory =
+            JsonSchemaFactory.builder(JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7))
+                    .jsonNodeReader(JsonNodeReader.builder().jsonMapper(mapper).build()).build();
 
     static Stream<Arguments> documentsWithVersion() throws IOException, URISyntaxException {
         return documents().stream()
@@ -78,18 +86,51 @@ class AllDocumentsTest {
 
     @ParameterizedTest(name = "[{1}] {0}")
     @MethodSource("documentsWithVersion")
-    void validatesAsExpected(final String document, final EPCISVersion version) throws IOException {
+    void validatesAsExpected(final String document, final EPCISVersion version) {
+        final List<ValidationError> errors = validate(document, version).await().atMost(TIMEOUT);
+
+        if (document.contains("/Invalid/") || REFUSED_BY_XSD.contains(document)) {
+            assertFalse(errors.isEmpty(), document + " passed, but errors were expected");
+        } else {
+            assertEquals(List.of(), errors, document);
+        }
+    }
+
+    // All requests share the loaded schemas, so one document must never report the errors of another
+    @Test
+    void parallelRequestsReportTheirOwnErrors() throws IOException, URISyntaxException {
+        final List<Arguments> requests = documentsWithVersion().toList();
+        final List<Uni<List<ValidationError>>> validations = requests.stream()
+                .map(request -> validate((String) request.get()[0], (EPCISVersion) request.get()[1]))
+                .toList();
+
+        // The result list keeps the order of the requests
+        final List<List<ValidationError>> parallel = Uni.join().all(validations).usingConcurrencyOf(16).andFailFast()
+                .await().atMost(TIMEOUT);
+
+        for (int i = 0; i < requests.size(); i++) {
+            assertEquals(validations.get(i).await().atMost(TIMEOUT), parallel.get(i), Arrays.toString(requests.get(i).get()));
+        }
+    }
+
+    // A new validator per call, as the REST endpoint does. On a worker thread, else a timeout cannot end a validation that hangs.
+    private Uni<List<ValidationError>> validate(final String document, final EPCISVersion version) {
         final String mediaType = document.endsWith(".xml") ? "application/xml" : "application/json";
         final EPCISDocumentType type = document.contains("/Query/") ? EPCISDocumentType.QUERY : EPCISDocumentType.CAPTURE;
 
-        try (InputStream content = getClass().getClassLoader().getResourceAsStream(document)) {
-            final List<ValidationError> errors = validator.validate(content, mediaType, type, version).collect().asList().await().indefinitely();
+        return Multi.createFrom().resource(
+                        () -> getClass().getClassLoader().getResourceAsStream(document),
+                        content -> new SchemaValidator(mapper, schemaFactory).validate(content, mediaType, type, version))
+                .withFinalizer(AllDocumentsTest::close)
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
+                .collect().asList();
+    }
 
-            if (document.contains("/Invalid/") || REFUSED_BY_XSD.contains(document)) {
-                assertFalse(errors.isEmpty(), document + " passed, but errors were expected");
-            } else {
-                assertEquals(List.of(), errors, document);
-            }
+    private static void close(final InputStream content) {
+        try {
+            content.close();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 

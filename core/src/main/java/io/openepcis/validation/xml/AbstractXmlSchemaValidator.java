@@ -16,29 +16,46 @@
 package io.openepcis.validation.xml;
 
 import io.openepcis.validation.Validator;
-import io.openepcis.validation.config.ValidationDefaults;
 import io.openepcis.validation.exception.SchemaValidationException;
 import io.openepcis.validation.model.ValidationError;
+import io.openepcis.validation.xml.resolver.ClasspathResourceResolver;
 import io.smallrye.mutiny.Multi;
 import org.xml.sax.SAXException;
 
+import javax.xml.XMLConstants;
 import javax.xml.transform.stream.StreamSource;
 import javax.xml.validation.Schema;
 import javax.xml.validation.SchemaFactory;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class AbstractXmlSchemaValidator implements Validator {
 
     // Xerces property that selects the language of its validation messages
     private static final String XERCES_LOCALE_PROPERTY = "http://apache.org/xml/properties/locale";
 
-    protected int maxReportedErrors = ValidationDefaults.MAX_REPORTED_ERRORS;
-    protected Schema captureXmlSchema;
-    protected Schema queryXmlSchema;
-    protected EventModifier eventModifier = new EventModifier();
-    protected SchemaFactory schemaFactory;
+    // Compiled XSDs by path. Only the Schema is shared, it is immutable and thread-safe.
+    private static final Map<String, Schema> SCHEMAS = new ConcurrentHashMap<>();
+
+    private final String xsdFolder;
+    final String captureXsd;
+    final String queryXsd;
+    private final int maxReportedErrors;
+    private final EventModifier eventModifier = new EventModifier();
+
+    /**
+     * @param xsdFolder  classpath folder of one EPCIS version, for example xsd/2_0_0
+     * @param captureXsd file in that folder for capture documents
+     * @param queryXsd   file in that folder for query documents
+     */
+    protected AbstractXmlSchemaValidator(final String xsdFolder, final String captureXsd, final String queryXsd, final int maxReportedErrors) {
+        this.xsdFolder = xsdFolder;
+        this.captureXsd = captureXsd;
+        this.queryXsd = queryXsd;
+        this.maxReportedErrors = maxReportedErrors;
+    }
 
     @Override
     public Multi<ValidationError> validateAgainstCaptureSchema(final InputStream captureInput) {
@@ -47,7 +64,7 @@ public abstract class AbstractXmlSchemaValidator implements Validator {
                         multiEmitter -> {
                             try {
                                 final InputStream inputEvent = eventModifier.modifyEvent(captureInput);
-                                final javax.xml.validation.Validator validator = newValidator(captureXmlSchema);
+                                final javax.xml.validation.Validator validator = newValidator(schema(captureXsd));
                                 // Fresh handler to avoid reused validation polluting with old errors
                                 final XmlErrorHandler errorHandler = new XmlErrorHandler(maxReportedErrors);
 
@@ -67,16 +84,16 @@ public abstract class AbstractXmlSchemaValidator implements Validator {
         return Multi.createFrom()
                 .emitter(
                         multiEmitter -> {
-                            final javax.xml.validation.Validator validator = newValidator(queryXmlSchema);
-                            // Fresh handler to avoid reused validation polluting with old errors
-                            final XmlErrorHandler errorHandler = new XmlErrorHandler(maxReportedErrors);
-                            validator.setErrorHandler(errorHandler);
-
                             try {
+                                final javax.xml.validation.Validator validator = newValidator(schema(queryXsd));
+                                // Fresh handler to avoid reused validation polluting with old errors
+                                final XmlErrorHandler errorHandler = new XmlErrorHandler(maxReportedErrors);
+
+                                validator.setErrorHandler(errorHandler);
                                 validator.validate(new StreamSource(queryInput));
                                 errorHandler.getExceptions().forEach(multiEmitter::emit);
                                 multiEmitter.complete();
-                            } catch (SAXException | IOException e) {
+                            } catch (Exception e) {
                                 multiEmitter.fail(new SchemaValidationException("Failed to validate the Query XML document against the XSD : " + e.getMessage(), e));
                             }
                         });
@@ -100,13 +117,19 @@ public abstract class AbstractXmlSchemaValidator implements Validator {
         return validator;
     }
 
-    protected Schema loadSchema(final String name) {
-        Schema schema;
-        try {
-            schema = schemaFactory.newSchema(new StreamSource(getClass().getResourceAsStream(name)));
+    // Compiled on first use, then reused by every validator of this version
+    Schema schema(final String xsd) {
+        return SCHEMAS.computeIfAbsent(xsdFolder + "/" + xsd, path -> compile(xsdFolder, path));
+    }
+
+    private static Schema compile(final String xsdFolder, final String path) {
+        try (InputStream xsd = AbstractXmlSchemaValidator.class.getClassLoader().getResourceAsStream(path)) {
+            // A factory per schema, because SchemaFactory is not thread-safe
+            final SchemaFactory schemaFactory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+            schemaFactory.setResourceResolver(new ClasspathResourceResolver(xsdFolder));
+            return schemaFactory.newSchema(new StreamSource(xsd));
         } catch (Exception e) {
             throw new SchemaValidationException("Failed to load XSD schema : " + e.getMessage(), e);
         }
-        return schema;
     }
 }
