@@ -101,6 +101,9 @@ public class ValidationServlet extends HttpServlet {
                             .await()
                             .atMost(VALIDATION_TIMEOUT);
 
+            // Tells the caller which version was used, also when the request named none
+            resp.setHeader(EPCISVersionSupport.VERSION_HEADER, documentVersion.get().getVersion());
+
             if (validationErrors.isEmpty()) {
                 resp.setHeader(HttpHeaders.CONTENT_TYPE, accept.get());
                 resp.setStatus(HttpServletResponse.SC_OK);

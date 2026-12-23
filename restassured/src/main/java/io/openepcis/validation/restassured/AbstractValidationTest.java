@@ -16,6 +16,7 @@
 package io.openepcis.validation.restassured;
 
 import io.openepcis.constants.EPCIS;
+import io.openepcis.constants.EPCISVersion;
 import io.openepcis.resources.util.Commons;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
@@ -150,8 +151,8 @@ public abstract class AbstractValidationTest {
     }
 
     @Test
-    public void missingVersionHeaderDefaultsTo201Test() {
-        // no header at all still validates, using the default
+    public void missingVersionHeaderUsesDefaultTest() {
+        // no header at all still validates, and the answer names the version that was used
         final Response response =
                 RestAssured.given()
                         .contentType(MediaType.APPLICATION_XML)
@@ -161,6 +162,14 @@ public abstract class AbstractValidationTest {
                         .when()
                         .post(url());
         assertEquals(200, response.getStatusCode());
+        assertEquals(EPCISVersion.DEFAULT.getVersion(), response.getHeader("GS1-EPCIS-Version"));
+    }
+
+    @Test
+    public void answerWithErrorsNamesTheVersionTest() {
+        final Response response = post(ContentType.JSON, "2.0.0", "{}");
+        assertEquals(400, response.getStatusCode());
+        assertEquals("2.0.0", response.getHeader("GS1-EPCIS-Version"));
     }
 
     @Test
@@ -212,4 +221,14 @@ public abstract class AbstractValidationTest {
                 .getStatusCode();
     }
 
+    private Response post(final ContentType contentType, final String version, final String body) {
+        return RestAssured.given()
+                .contentType(contentType)
+                .accept(ContentType.JSON)
+                .header("GS1-EPCIS-Version", version)
+                .queryParam("epcisDocumentSchema", EPCIS.CAPTURE)
+                .body(body)
+                .when()
+                .post(url());
+    }
 }

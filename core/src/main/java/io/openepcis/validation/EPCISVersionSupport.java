@@ -33,8 +33,8 @@ public class EPCISVersionSupport {
     // request header that this service reads
     public static final String VERSION_HEADER = "GS1-EPCIS-Version";
 
-    // default header when no version is provided
-    public static final EPCISVersion DEFAULT_VERSION = EPCISVersion.VERSION_2_0_1;
+    // used when the request has no version header, the same default in every OpenEPCIS service
+    public static final EPCISVersion DEFAULT_VERSION = EPCISVersion.DEFAULT;
 
     // JSON exists since EPCIS 2.0
     private static final Set<EPCISVersion> JSON_VERSIONS = EnumSet.of(EPCISVersion.VERSION_2_0_0, EPCISVersion.VERSION_2_0_1, EPCISVersion.VERSION_2_1_0);
