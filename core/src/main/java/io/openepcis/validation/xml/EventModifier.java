@@ -95,7 +95,7 @@ public class EventModifier {
 
             executorService.execute(
                     () -> {
-                        try {
+                        try (pipedOutputStream) {
                             XMLStreamWriter writer = outputFactory.createXMLStreamWriter(pipedOutputStream);
 
                             writer.writeStartDocument();
@@ -118,15 +118,8 @@ public class EventModifier {
                             writer.writeEndElement(); // end EPCISDocument
 
                             writer.writeEndDocument();
-                            pipedOutputStream.close();
                         } catch (Exception e) {
-                            try {
-                                pipedOutputStream.write(e.getMessage().getBytes());
-                                pipedOutputStream.close();
-                                throw new SchemaValidationException("Exception occurred during the adding of document wrapper to EPCIS event : " + e.getMessage(), e);
-                            } catch (IOException ex) {
-                                throw new SchemaValidationException("Exception occurred during the adding of document wrapper to EPCIS event : " + ex.getMessage(), ex);
-                            }
+                            // The event is broken XML. The stream ends here, so the validator reports it as incomplete.
                         }
                     });
             return pipe;

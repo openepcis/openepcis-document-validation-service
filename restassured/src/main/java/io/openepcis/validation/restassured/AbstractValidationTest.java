@@ -29,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public abstract class AbstractValidationTest {
 
@@ -170,6 +171,22 @@ public abstract class AbstractValidationTest {
         final Response response = post(ContentType.JSON, "2.0.0", "{}");
         assertEquals(400, response.getStatusCode());
         assertEquals("2.0.0", response.getHeader("GS1-EPCIS-Version"));
+    }
+
+    @Test
+    public void brokenDocumentIsReportedWithItsLineTest() {
+        final Response json = post(ContentType.JSON, "2.0.1", "{\n\"type\": \"ObjectEvent\"\n\"action\": \"ADD\"}");
+        assertEquals(400, json.getStatusCode());
+        assertEquals(3, json.jsonPath().getInt("[0].line"));
+
+        final Response xml = post(ContentType.XML, "2.0.1", "<a>\n</b>");
+        assertEquals(400, xml.getStatusCode());
+        assertTrue(xml.jsonPath().getList("line").contains(2));
+    }
+
+    @Test
+    public void externalDtdIsRefusedTest() {
+        assertEquals(400, post(ContentType.XML, "2.0.1", "<!DOCTYPE a SYSTEM \"http://localhost/a.dtd\"><a/>").getStatusCode());
     }
 
     @Test

@@ -26,7 +26,9 @@ import javax.xml.XMLConstants;
 import javax.xml.transform.stream.StreamSource;
 import javax.xml.validation.Schema;
 import javax.xml.validation.SchemaFactory;
+import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -64,14 +66,7 @@ public abstract class AbstractXmlSchemaValidator implements Validator {
                 .emitter(
                         multiEmitter -> {
                             try {
-                                final InputStream inputEvent = eventModifier.modifyEvent(captureInput);
-                                final javax.xml.validation.Validator validator = newValidator(schema(captureXsd));
-                                // Fresh handler to avoid reused validation polluting with old errors
-                                final XmlErrorHandler errorHandler = new XmlErrorHandler(maxReportedErrors);
-
-                                validator.setErrorHandler(errorHandler);
-                                validator.validate(new StreamSource(inputEvent));
-                                errorHandler.getExceptions().forEach(multiEmitter::emit);
+                                errorsOf(eventModifier.modifyEvent(captureInput), captureXsd).forEach(multiEmitter::emit);
                                 multiEmitter.complete();
                             } catch (Exception e) {
                                 multiEmitter.fail(new SchemaValidationException("Failed to validate the Capture XML document against the XSD : " + e.getMessage(), e));
@@ -86,18 +81,29 @@ public abstract class AbstractXmlSchemaValidator implements Validator {
                 .emitter(
                         multiEmitter -> {
                             try {
-                                final javax.xml.validation.Validator validator = newValidator(schema(queryXsd));
-                                // Fresh handler to avoid reused validation polluting with old errors
-                                final XmlErrorHandler errorHandler = new XmlErrorHandler(maxReportedErrors);
-
-                                validator.setErrorHandler(errorHandler);
-                                validator.validate(new StreamSource(queryInput));
-                                errorHandler.getExceptions().forEach(multiEmitter::emit);
+                                errorsOf(queryInput, queryXsd).forEach(multiEmitter::emit);
                                 multiEmitter.complete();
                             } catch (Exception e) {
                                 multiEmitter.fail(new SchemaValidationException("Failed to validate the Query XML document against the XSD : " + e.getMessage(), e));
                             }
                         });
+    }
+
+    private List<ValidationError> errorsOf(final InputStream input, final String xsd) throws IOException, SAXException {
+        final javax.xml.validation.Validator validator = newValidator(schema(xsd));
+        // Fresh handler to avoid reused validation polluting with old errors
+        final XmlErrorHandler errorHandler = new XmlErrorHandler(maxReportedErrors);
+        validator.setErrorHandler(errorHandler);
+
+        try {
+            validator.validate(new StreamSource(input));
+        } catch (SAXException broken) {
+            // Broken XML is a problem of the document, and the handler has already recorded where
+            if (errorHandler.getExceptions().isEmpty()) {
+                throw broken;
+            }
+        }
+        return errorHandler.getExceptions();
     }
 
     /**

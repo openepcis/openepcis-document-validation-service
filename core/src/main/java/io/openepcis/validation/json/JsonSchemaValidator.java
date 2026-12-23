@@ -17,6 +17,7 @@ package io.openepcis.validation.json;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,6 +38,7 @@ import io.openepcis.validation.message.MessageTemplates;
 import io.openepcis.validation.model.ValidationError;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.smallrye.mutiny.Multi;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -111,7 +113,7 @@ public class JsonSchemaValidator implements Validator {
                                             final boolean queryRequested,
                                             final String label) {
         // lazy read so nothing read until subscription
-        return Multi.createFrom().deferred(() -> {
+        final Multi<ValidationError> errors = Multi.createFrom().deferred(() -> {
             try {
                 final BufferedInputStream body = new BufferedInputStream(epcisInputData);
                 final String type = prescanType(body);
@@ -132,6 +134,10 @@ public class JsonSchemaValidator implements Validator {
                 return Multi.createFrom().failure(new SchemaValidationException("Exception occurred during validation against EPCIS JSON " + label + " schema : " + exception.getMessage(), exception));
             }
         });
+
+        // Broken JSON is a problem of the document, so it is reported like any other error
+        return errors.onFailure(failure -> ExceptionUtils.throwableOfType(failure, JsonProcessingException.class) != null)
+                .recoverWithItem(failure -> malformed(ExceptionUtils.throwableOfType(failure, JsonProcessingException.class)));
     }
 
     // Reads the initial token to find the top level type then revert so the further stream reads from start
@@ -245,6 +251,20 @@ public class JsonSchemaValidator implements Validator {
         final List<ValidationError> capped = new ArrayList<>(all.subList(0, reportable));
         capped.add(limitExceeded(reportable));
         return capped;
+    }
+
+    // The parser knows the exact place where the document stops being JSON
+    private ValidationError malformed(final JsonProcessingException problem) {
+        final ValidationError error = new ValidationError();
+        error.setType("invalid");
+        if (problem.getLocation() != null) {
+            error.setLine(problem.getLocation().getLineNr());
+            error.setColumn(problem.getLocation().getColumnNr());
+        }
+        error.setMessage(MessageTemplates.render(
+                MessageTemplates.keyword("document.malformed"),
+                Map.of("reason", problem.getOriginalMessage())));
+        return error;
     }
 
     // The parser produced nothing so was unable to read the documents report it instead of reporting a clean document.

@@ -290,6 +290,9 @@ keywords:
   # Emitted when the parser found no document header (no @context), so an unreadable document is never reported clean.
   document.unreadable: 'The document could not be read. Check that @context is present.'
 
+  # Emitted when the document is not valid JSON at all, together with the line and column
+  document.malformed: 'The document is not valid JSON: {reason}'
+
 # =============================================================================
 #  REUSABLE SENTENCE PIECES
 #
