@@ -139,7 +139,7 @@ class MessageCatalogueTest {
         final JsonSchemaFactory factory = JsonSchemaFactory.builder(JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7))
                         .jsonNodeReader(JsonNodeReader.builder().jsonMapper(mapper).build())
                         .build();
-        try (InputStream schema = getClass().getResourceAsStream("/json-schema/modular-EPCIS-JSON-schema.json")) {
+        try (InputStream schema = getClass().getResourceAsStream("/json-schema/2_0_1/modular-EPCIS-JSON-schema.json")) {
             final JsonSchema captureSchema = factory.getSchema(schema);
             final JsonNode node = mapper.readTree(document);
             return captureSchema.validate(node);

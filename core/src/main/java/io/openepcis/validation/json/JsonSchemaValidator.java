@@ -51,11 +51,11 @@ public class JsonSchemaValidator implements Validator {
     private static final String BODY_PREFIX = "$." + EPCIS.EPCIS_BODY_IN_CAMEL_CASE;
     // Bundled classpath resources, so validation never reaches the network
     // Switches on type: EPCISDocument, EPCISQueryDocument or a bare event
-    static final SchemaLocation DOCUMENT_SCHEMA = SchemaLocation.of("resource:/json-schema/modular-EPCIS-JSON-schema.json");
+    static final SchemaLocation DOCUMENT_SCHEMA = SchemaLocation.of("resource:/json-schema/2_0_1/modular-EPCIS-JSON-schema.json");
     // One event of an event list
-    static final SchemaLocation EVENT_SCHEMA = SchemaLocation.of("resource:/json-schema/epcis-json-schema.json#/definitions/EPCIS-Document-Event");
+    static final SchemaLocation EVENT_SCHEMA = SchemaLocation.of("resource:/json-schema/2_0_1/epcis-json-schema.json#/definitions/EPCIS-Document-Event");
     // GE_/LT_/EQ_ style query, not a document
-    static final SchemaLocation QUERY_PARAMETER_SCHEMA = SchemaLocation.of("resource:/json-schema/modified-query-schema.json");
+    static final SchemaLocation QUERY_PARAMETER_SCHEMA = SchemaLocation.of("resource:/json-schema/2_0_1/modified-query-schema.json");
 
     // One shared instance: the factory compiles a cached schema again when it is asked with another config
     private static final SchemaValidatorsConfig SCHEMA_CONFIG = SchemaValidatorsConfig.builder()
