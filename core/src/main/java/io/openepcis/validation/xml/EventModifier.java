@@ -43,7 +43,8 @@ public class EventModifier {
     }
 
     public EventModifier() {
-        this(Executors.newWorkStealingPool());
+        // A virtual thread ends with its task, a pool per validator stayed behind
+        this(Executors.newVirtualThreadPerTaskExecutor());
     }
 
     public InputStream modifyEvent(final InputStream input) {
