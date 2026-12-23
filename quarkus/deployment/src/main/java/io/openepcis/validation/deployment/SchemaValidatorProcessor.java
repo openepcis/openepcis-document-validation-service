@@ -47,7 +47,7 @@ public class SchemaValidatorProcessor {
   @BuildStep
   NativeImageResourcePatternsBuildItem addNativeImageResourceBuildItem() {
     return NativeImageResourcePatternsBuildItem.builder()
-            .includeGlobs("json-schema/*", "xsd/**/*", "validation-messages/*")
+            .includeGlobs("json-schema/**", "xsd/**/*", "validation-messages/*")
         .build();
   }
 
