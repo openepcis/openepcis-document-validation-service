@@ -1,0 +1,124 @@
+/*
+ * Copyright 2022-2026 benelog GmbH & Co. KG
+ *
+ *     Licensed under the Apache License, Version 2.0 (the "License");
+ *     you may not use this file except in compliance with the License.
+ *     You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *     Unless required by applicable law or agreed to in writing, software
+ *     distributed under the License is distributed on an "AS IS" BASIS,
+ *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *     See the License for the specific language governing permissions and
+ *     limitations under the License.
+ */
+package io.openepcis.validation.test;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.networknt.schema.JsonSchemaFactory;
+import com.networknt.schema.SpecVersion;
+import com.networknt.schema.serialization.JsonNodeReader;
+import io.openepcis.constants.EPCISDocumentType;
+import io.openepcis.constants.EPCISVersion;
+import io.openepcis.validation.SchemaValidator;
+import io.openepcis.validation.model.ValidationError;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import static io.openepcis.constants.EPCISVersion.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Validates every document of openepcis-test-resources with each EPCIS version it is written for.
+ * Documents in an Invalid folder must report errors, all others must report none.
+ */
+class AllDocumentsTest {
+    private static final String RESOURCE_INDEX = "openepcis-test-resources.list";
+
+    // Top level folder of the document -> versions it is validated with
+    private static final Map<String, List<EPCISVersion>> VERSIONS_BY_FOLDER = Map.of(
+            "1.2", List.of(VERSION_1_2_0),
+            "2.0", List.of(VERSION_2_0_0, VERSION_2_0_1),
+            // Not validated until 2.1.0 is supported
+            "2.1", List.of());
+
+    // Inputs for the converter, kept outside the Invalid folders although the XSD refuses them:
+    // the fields are in the wrong order, or a 1.2 event has no EPCISDocument around it
+    private static final Set<String> REFUSED_BY_XSD = Set.of(
+            "1.2/EPCIS/XML/Capture/Documents/Jumbled_attributes_order.xml",
+            "1.2/EPCIS/XML/Capture/Documents/Single_event.xml",
+            "1.2/EPCIS/XML/Capture/Documents/Single_event_with_namespace.xml",
+            "2.0/EPCIS/XML/Capture/Documents/JumbledFieldsOrder.xml",
+            "2.0/EPCIS/XML/Query/JumbledFieldsOrder.xml");
+
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final SchemaValidator validator =
+            new SchemaValidator(mapper, JsonSchemaFactory.builder(JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7))
+                    .jsonNodeReader(JsonNodeReader.builder().jsonMapper(mapper).build()).build());
+
+    static Stream<Arguments> documentsWithVersion() throws IOException, URISyntaxException {
+        return documents().stream()
+                .flatMap(document -> versionsOf(document).stream().map(version -> Arguments.of(document, version)));
+    }
+
+    @ParameterizedTest(name = "[{1}] {0}")
+    @MethodSource("documentsWithVersion")
+    void validatesAsExpected(final String document, final EPCISVersion version) throws IOException {
+        final String mediaType = document.endsWith(".xml") ? "application/xml" : "application/json";
+        final EPCISDocumentType type = document.contains("/Query/") ? EPCISDocumentType.QUERY : EPCISDocumentType.CAPTURE;
+
+        try (InputStream content = getClass().getClassLoader().getResourceAsStream(document)) {
+            final List<ValidationError> errors = validator.validate(content, mediaType, type, version).collect().asList().await().indefinitely();
+
+            if (document.contains("/Invalid/") || REFUSED_BY_XSD.contains(document)) {
+                assertFalse(errors.isEmpty(), document + " passed, but errors were expected");
+            } else {
+                assertEquals(List.of(), errors, document);
+            }
+        }
+    }
+
+    private static List<EPCISVersion> versionsOf(final String document) {
+        final String folder = document.substring(0, document.indexOf('/'));
+        final List<EPCISVersion> versions = VERSIONS_BY_FOLDER.get(folder);
+        assertNotNull(versions, "add the new folder to VERSIONS_BY_FOLDER: " + folder);
+        return versions;
+    }
+
+    // Lists the files themselves, because the index leaves out the Invalid folders
+    private static List<String> documents() throws IOException, URISyntaxException {
+        final URI index = AllDocumentsTest.class.getClassLoader().getResource(RESOURCE_INDEX).toURI();
+
+        // An IDE may resolve the module to a folder instead of the jar
+        if (!"jar".equals(index.getScheme())) {
+            return documentsBelow(Path.of(index).getParent());
+        }
+        try (FileSystem jar = FileSystems.newFileSystem(index, Map.of())) {
+            return documentsBelow(jar.getPath("/"));
+        }
+    }
+
+    private static List<String> documentsBelow(final Path root) throws IOException {
+        try (Stream<Path> files = Files.walk(root)) {
+            return files.map(file -> root.relativize(file).toString().replace('\\', '/'))
+                    .filter(name -> name.matches("\\d.*\\.(json|xml)"))
+                    .sorted()
+                    .toList();
+        }
+    }
+}
