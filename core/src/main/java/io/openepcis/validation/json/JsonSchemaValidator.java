@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -170,7 +171,7 @@ public class JsonSchemaValidator implements Validator {
         // Path to read get the eventsList
         final String eventListPath = EPCIS.EPCIS_QUERY_DOCUMENT.equals(documentType) ? EPCIS.QUERY_EVENT_LIST_PATH : EPCIS.CAPTURE_EVENT_LIST_PATH;
         final AtomicInteger nextEvent = new AtomicInteger();
-        final AtomicLong nodes = new AtomicLong();
+        final AtomicBoolean headerSeen = new AtomicBoolean();
         final AtomicLong kept = new AtomicLong();
         final int reportable = Math.max(1, maxReportedErrors - 1);
 
@@ -178,16 +179,19 @@ public class JsonSchemaValidator implements Validator {
                 .publisher(ObjectNodePublisher.<ObjectNode>fromInputStream(body))
                 .onItem()
                 .transformToMultiAndConcatenate(node -> {
-                    nodes.incrementAndGet();
                     final String nodeType = node.path(EPCIS.TYPE).asText("");
+                    final boolean header = EPCIS.EPCIS_DOCUMENT.equals(nodeType) || EPCIS.EPCIS_QUERY_DOCUMENT.equals(nodeType);
+                    if (header) {
+                        headerSeen.set(true);
+                    }
                     //Validate header or event depending on type separately
                     return Multi.createFrom().iterable(
-                            EPCIS.EPCIS_DOCUMENT.equals(nodeType) || EPCIS.EPCIS_QUERY_DOCUMENT.equals(nodeType)
+                            header
                                     ? validateHeader(node)
                                     : validateEvent(node, eventListPath, nextEvent.getAndIncrement()));
                 })
-                // nothing parsed at all must never report like a clean document
-                .onCompletion().continueWith(() -> nodes.get() == 0 ? List.of(unreadable()) : List.<ValidationError>of())
+                // no header means no @context, even when events came through
+                .onCompletion().continueWith(() -> headerSeen.get() ? List.<ValidationError>of() : List.of(unreadable()))
                 // one more than we show, which is what proves more exist without counting
                 .select().first(maxReportedErrors)
                 // that extra one is dropped, it only served as proof that there were more than the limit, so report a single limitExceeded error instead
@@ -237,7 +241,7 @@ public class JsonSchemaValidator implements Validator {
         error.setField("@context");
         error.setMessage(MessageTemplates.hasKeyword("document.unreadable")
                 ? MessageTemplates.keyword("document.unreadable")
-                : "The document could not be read. Check that @context is present and appears before epcisBody.");
+                : "The document could not be read. Check that @context is present.");
         return error;
     }
 
