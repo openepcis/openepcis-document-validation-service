@@ -16,6 +16,7 @@
 package io.openepcis.validation.test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
 import com.networknt.schema.serialization.JsonNodeReader;
@@ -248,6 +249,17 @@ class JsonValidationMessageTest {
         assertEquals("@context", errors.getFirst().getField());
         assertNull(errors.getFirst().getEventIndex());
         assertTrue(errors.getFirst().getMessage().contains("The document could not be read"));
+    }
+
+    @Test
+    @DisplayName("valid: @context after epcisBody is allowed in JSON-LD and is not reported as missing")
+    void contextAtEndIsValid() throws Exception {
+        final ObjectNode document = (ObjectNode) mapper.readTree(Commons.getInputStream(VALID + "ObjectEvent.json"));
+        // remove and put back, so @context becomes the last property
+        document.set("@context", document.remove("@context"));
+
+        final List<ValidationError> errors = validate(new ByteArrayInputStream(mapper.writeValueAsBytes(document)));
+        assertTrue(errors.isEmpty(), () -> "expected no errors but got " + errors);
     }
 
     @Test

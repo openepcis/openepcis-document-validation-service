@@ -287,8 +287,8 @@ keywords:
   # Appended as the final entry when the list was capped
   limit.exceeded: 'Validation stopped after {limit} problems. This document has more, so the list above is not complete. Fix these first, then validate again.'
 
-  # Emitted when the parser produced nothing at all, so an unreadable document is never reported clean.
-  document.unreadable: 'The document could not be read. Check that @context is present and appears before epcisBody.'
+  # Emitted when the parser found no document header (no @context), so an unreadable document is never reported clean.
+  document.unreadable: 'The document could not be read. Check that @context is present.'
 
 # =============================================================================
 #  REUSABLE SENTENCE PIECES
