@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Named.named;
 class XmlSchemaCacheTest {
 
     static Stream<Named<Supplier<AbstractXmlSchemaValidator>>> validators() {
-        return Stream.of(named("1.2", Xml12SchemaValidator::new), named("2.0", Xml20SchemaValidator::new));
+        return Stream.of(named("1.2", Xml12SchemaValidator::new), named("2.0", Xml20SchemaValidator::new), named("2.1", Xml21SchemaValidator::new));
     }
 
     // A new validator per request must get the XSD that was already compiled

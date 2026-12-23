@@ -194,18 +194,22 @@ public abstract class AbstractValidationTest {
     }
 
     @Test
-    public void version210IsRejectedUntilItShipsTest() {
-        // 2.1.0 already exists in the shared enum; delete this test when the 2.1 schemas are bundled
-        final Response response =
-                RestAssured.given()
-                        .contentType(MediaType.APPLICATION_XML)
-                        .accept(ContentType.JSON)
-                        .header("GS1-EPCIS-Version", "2.1.0")
-                        .queryParam("epcisDocumentSchema", EPCIS.CAPTURE)
-                        .body(Commons.getInputStream("2.0/EPCIS/XML/Capture/Documents/AssociationEvent.xml"))
-                        .when()
-                        .post(url());
-        assertEquals(415, response.getStatusCode());
+    public void headerSelectsVersion210Test() {
+        // masterDataAvailableFor is new in 2.1, so the same document is refused by 2.0.1
+        assertEquals(200, statusOfDocumentWithMasterDataAvailableFor("2.1.0"));
+        assertEquals(400, statusOfDocumentWithMasterDataAvailableFor("2.0.1"));
+    }
+
+    private int statusOfDocumentWithMasterDataAvailableFor(final String version) {
+        return RestAssured.given()
+                .contentType(ContentType.JSON)
+                .accept(ContentType.JSON)
+                .header("GS1-EPCIS-Version", version)
+                .queryParam("epcisDocumentSchema", EPCIS.CAPTURE)
+                .body(Commons.getInputStream("2.1/EPCIS/JSON/Capture/Documents/ObjectEvent_with_masterDataAvailableFor.json"))
+                .when()
+                .post(url())
+                .getStatusCode();
     }
 
 }

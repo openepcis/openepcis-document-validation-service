@@ -61,9 +61,8 @@ class AllDocumentsTest {
     // Top level folder of the document -> versions it is validated with
     private static final Map<String, List<EPCISVersion>> VERSIONS_BY_FOLDER = Map.of(
             "1.2", List.of(VERSION_1_2_0),
-            "2.0", List.of(VERSION_2_0_0, VERSION_2_0_1),
-            // Not validated until 2.1.0 is supported
-            "2.1", List.of());
+            "2.0", List.of(VERSION_2_0_0, VERSION_2_0_1, VERSION_2_1_0),
+            "2.1", List.of(VERSION_2_1_0));
 
     // Inputs for the converter, kept outside the Invalid folders although the XSD refuses them:
     // the fields are in the wrong order, or a 1.2 event has no EPCISDocument around it
@@ -73,6 +72,18 @@ class AllDocumentsTest {
             "1.2/EPCIS/XML/Capture/Documents/Single_event_with_namespace.xml",
             "2.0/EPCIS/XML/Capture/Documents/JumbledFieldsOrder.xml",
             "2.0/EPCIS/XML/Query/JumbledFieldsOrder.xml");
+
+    // Valid in 2.0, refused by the stricter 2.1 schemas
+    private static final Set<String> REFUSED_BY_2_1 = Set.of(
+            "2.0/EPCIS/JSON/Capture/Documents/AggregationEvent_with_persistentDisposition.json",
+            "2.0/EPCIS/JSON/Capture/Documents/AggregationEvent_with_sensorData.json",
+            "2.0/EPCIS/JSON/Capture/Documents/Combination_of_different_event.json",
+            "2.0/EPCIS/JSON/Capture/Documents/SensorData_with_combined_events.json",
+            "2.0/EPCIS/JSON/Query/Combination_of_different_event.json",
+            "2.0/EPCIS/JSON/Query/Queries/SimpleEventQuery.json",
+            "2.0/EPCIS/JSON/Query/SensorData_with_combined_events.json",
+            "2.0/EPCIS/XML/Capture/Documents/AggregationEvent_with_persistentDisposition.xml",
+            "2.0/EPCIS/XML/Query/Documents/QueryResultsDocument.xml");
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final JsonSchemaFactory schemaFactory =
@@ -89,11 +100,17 @@ class AllDocumentsTest {
     void validatesAsExpected(final String document, final EPCISVersion version) {
         final List<ValidationError> errors = validate(document, version).await().atMost(TIMEOUT);
 
-        if (document.contains("/Invalid/") || REFUSED_BY_XSD.contains(document)) {
+        if (mustBeRefused(document, version)) {
             assertFalse(errors.isEmpty(), document + " passed, but errors were expected");
         } else {
             assertEquals(List.of(), errors, document);
         }
+    }
+
+    private static boolean mustBeRefused(final String document, final EPCISVersion version) {
+        return document.contains("/Invalid/")
+                || REFUSED_BY_XSD.contains(document)
+                || version == VERSION_2_1_0 && REFUSED_BY_2_1.contains(document);
     }
 
     // All requests share the loaded schemas, so one document must never report the errors of another

@@ -54,13 +54,6 @@ public class JsonSchemaValidator implements Validator {
 
     // Errors below here belong to the body, which is validated event by event instead.
     private static final String BODY_PREFIX = "$." + EPCIS.EPCIS_BODY_IN_CAMEL_CASE;
-    // Bundled classpath resources, so validation never reaches the network
-    // Switches on type: EPCISDocument, EPCISQueryDocument or a bare event
-    static final SchemaLocation DOCUMENT_SCHEMA = SchemaLocation.of("resource:/json-schema/2_0_1/modular-EPCIS-JSON-schema.json");
-    // One event of an event list
-    static final SchemaLocation EVENT_SCHEMA = SchemaLocation.of("resource:/json-schema/2_0_1/epcis-json-schema.json#/definitions/EPCIS-Document-Event");
-    // GE_/LT_/EQ_ style query, not a document
-    static final SchemaLocation QUERY_PARAMETER_SCHEMA = SchemaLocation.of("resource:/json-schema/2_0_1/modified-query-schema.json");
 
     // One shared instance: the factory compiles a cached schema again when it is asked with another config
     private static final SchemaValidatorsConfig SCHEMA_CONFIG = SchemaValidatorsConfig.builder()
@@ -75,18 +68,21 @@ public class JsonSchemaValidator implements Validator {
     private final ObjectMapper mapper;
     private final JsonFactory prescanFactory;
     private final JsonSchemaFactory schemaFactory;
+    private final JsonSchemas schemas;
     private final int maxReportedErrors;
 
     // Kept so existing callers and tests compile without passing configuration.
     public JsonSchemaValidator(final ObjectMapper objectMapper, final JsonSchemaFactory validatorFactory) {
-        this(objectMapper, validatorFactory, ValidationDefaults.MAX_REPORTED_ERRORS);
+        this(objectMapper, validatorFactory, JsonSchemas.EPCIS_2_0, ValidationDefaults.MAX_REPORTED_ERRORS);
     }
 
     public JsonSchemaValidator(final ObjectMapper objectMapper,
                                final JsonSchemaFactory validatorFactory,
+                               final JsonSchemas schemas,
                                final int maxReportedErrors) {
         this.mapper = objectMapper;
         this.schemaFactory = validatorFactory;
+        this.schemas = schemas;
         this.maxReportedErrors = maxReportedErrors > 0 ? maxReportedErrors : ValidationDefaults.MAX_REPORTED_ERRORS;
 
         // the pre-scan must not close the body, the publisher still has to read it
@@ -122,7 +118,7 @@ public class JsonSchemaValidator implements Validator {
 
                 // there is no type EPCISDocument/EPCISQueryDocument: a literal query when one was asked for, else a document missing its type
                 if (type == null) {
-                    return single(body, schema(queryRequested ? QUERY_PARAMETER_SCHEMA : DOCUMENT_SCHEMA));
+                    return single(body, schema(queryRequested ? schemas.queryParameters : schemas.document));
                 }
 
                 // if type is EPCISDocument/EPCISQueryDocument then use ObjectNodePublisher to stream and validate event-by-event from eventsList
@@ -131,7 +127,7 @@ public class JsonSchemaValidator implements Validator {
                 }
 
                 // If none match then treat is as bareEvent
-                return single(body, schema(DOCUMENT_SCHEMA));
+                return single(body, schema(schemas.document));
             } catch (Exception exception) {
                 return Multi.createFrom().failure(new SchemaValidationException("Exception occurred during validation against EPCIS JSON " + label + " schema : " + exception.getMessage(), exception));
             }
@@ -185,8 +181,8 @@ public class JsonSchemaValidator implements Validator {
     private Multi<ValidationError> streamDocument(final InputStream body, final String documentType) throws IOException {
         // Path to read get the eventsList
         final String eventListPath = EPCIS.EPCIS_QUERY_DOCUMENT.equals(documentType) ? EPCIS.QUERY_EVENT_LIST_PATH : EPCIS.CAPTURE_EVENT_LIST_PATH;
-        final JsonSchema documentSchema = schema(DOCUMENT_SCHEMA);
-        final JsonSchema eventSchema = schema(EVENT_SCHEMA);
+        final JsonSchema documentSchema = schema(schemas.document);
+        final JsonSchema eventSchema = schema(schemas.event);
         final AtomicInteger nextEvent = new AtomicInteger();
         final AtomicBoolean headerSeen = new AtomicBoolean();
         final AtomicLong kept = new AtomicLong();

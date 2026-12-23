@@ -23,11 +23,12 @@ import io.openepcis.constants.EPCISVersion;
 import io.openepcis.validation.config.ValidationDefaults;
 import io.openepcis.validation.exception.UnsupportedEPCISVersionException;
 import io.openepcis.validation.json.JsonSchemaValidator;
+import io.openepcis.validation.json.JsonSchemas;
 import io.openepcis.validation.model.ValidationError;
 import io.openepcis.validation.xml.Xml12SchemaValidator;
 import io.openepcis.validation.xml.Xml20SchemaValidator;
+import io.openepcis.validation.xml.Xml21SchemaValidator;
 import io.smallrye.mutiny.Multi;
-import org.apache.commons.lang3.StringUtils;
 
 import java.io.InputStream;
 import java.util.Locale;
@@ -35,19 +36,19 @@ import java.util.Optional;
 
 public class SchemaValidator {
 
-    private final JsonSchemaValidator jsonSchemaValidator;
-    private final Xml20SchemaValidator xml20SchemaValidator;
-    private final Xml12SchemaValidator xml12SchemaValidator;
+    private final ObjectMapper mapper;
+    private final JsonSchemaFactory factory;
+    // same limit for XML and JSON, so the two front ends behave alike
+    private final int maxReportedErrors;
 
     public SchemaValidator(final ObjectMapper mapper, final JsonSchemaFactory factory) {
         this(mapper, factory, ValidationDefaults.MAX_REPORTED_ERRORS);
     }
 
     public SchemaValidator(final ObjectMapper mapper, final JsonSchemaFactory factory, final int maxReportedErrors) {
-        this.jsonSchemaValidator = new JsonSchemaValidator(mapper, factory, maxReportedErrors);
-        // same limit for XML and JSON, so the two front ends behave alike
-        this.xml20SchemaValidator = new Xml20SchemaValidator(maxReportedErrors);
-        this.xml12SchemaValidator = new Xml12SchemaValidator(maxReportedErrors);
+        this.mapper = mapper;
+        this.factory = factory;
+        this.maxReportedErrors = maxReportedErrors;
     }
 
     /**
@@ -82,28 +83,23 @@ public class SchemaValidator {
                 () -> new UnsupportedOperationException("Unsupported schema type : " + epcisDocumentSchema));
     }
 
+    // Creates only the validator this request needs, the schemas behind it are loaded once and shared
     private Optional<Validator> findValidator(final String mediaType, final EPCISVersion epcisVersion) {
-        final String format = StringUtils.isBlank(mediaType) ? "" : mediaType.toLowerCase(Locale.ROOT);
-
-        // For JSON input return supported validator
-        if (format.contains(EPCIS.JSON_FORMAT)) {
-            // JSON is valid only for 2.x there is no JSON in 1.2
-            return EPCISVersionSupport.VERSION_2_0_FAMILY.contains(epcisVersion)
-                    ? Optional.of(jsonSchemaValidator)
-                    : Optional.empty();
+        if (!EPCISVersionSupport.supportedFor(mediaType).contains(epcisVersion)) {
+            return Optional.empty();
         }
 
-        // For XML input return supported validator
-        if (format.contains(EPCIS.XML_FORMAT)) {
-            if (EPCISVersionSupport.VERSION_2_0_FAMILY.contains(epcisVersion))
-                return Optional.of(xml20SchemaValidator);
+        final boolean json = mediaType.toLowerCase(Locale.ROOT).contains(EPCIS.JSON_FORMAT);
+        return Optional.ofNullable(switch (epcisVersion) {
+            case VERSION_1_2_0 -> new Xml12SchemaValidator(maxReportedErrors);
+            case VERSION_2_0_0, VERSION_2_0_1 -> json ? jsonValidator(JsonSchemas.EPCIS_2_0) : new Xml20SchemaValidator(maxReportedErrors);
+            case VERSION_2_1_0 -> json ? jsonValidator(JsonSchemas.EPCIS_2_1) : new Xml21SchemaValidator(maxReportedErrors);
+            default -> null;
+        });
+    }
 
-            return EPCISVersion.VERSION_1_2_0 == epcisVersion
-                    ? Optional.of(xml12SchemaValidator)
-                    : Optional.empty();
-        }
-
-        return Optional.empty();
+    private Validator jsonValidator(final JsonSchemas schemas) {
+        return new JsonSchemaValidator(mapper, factory, schemas, maxReportedErrors);
     }
 
     private RuntimeException unsupported(final String mediaType, final EPCISVersion epcisVersion) {

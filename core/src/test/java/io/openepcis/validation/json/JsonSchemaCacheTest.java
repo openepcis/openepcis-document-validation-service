@@ -31,7 +31,8 @@ class JsonSchemaCacheTest {
     private final JsonSchemaFactory factory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7);
 
     static Stream<SchemaLocation> schemas() {
-        return Stream.of(JsonSchemaValidator.DOCUMENT_SCHEMA, JsonSchemaValidator.EVENT_SCHEMA, JsonSchemaValidator.QUERY_PARAMETER_SCHEMA);
+        return Stream.of(JsonSchemas.values())
+                .flatMap(schemas -> Stream.of(schemas.document, schemas.event, schemas.queryParameters));
     }
 
     // A new validator per request must get the schema that was already compiled

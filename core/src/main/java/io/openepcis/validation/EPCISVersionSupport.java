@@ -36,14 +36,11 @@ public class EPCISVersionSupport {
     // default header when no version is provided
     public static final EPCISVersion DEFAULT_VERSION = EPCISVersion.VERSION_2_0_1;
 
-    // releases that share the 2.0 schema/xsd
-    public static final Set<EPCISVersion> VERSION_2_0_FAMILY = EnumSet.of(EPCISVersion.VERSION_2_0_0, EPCISVersion.VERSION_2_0_1);
+    // JSON exists since EPCIS 2.0
+    private static final Set<EPCISVersion> JSON_VERSIONS = EnumSet.of(EPCISVersion.VERSION_2_0_0, EPCISVersion.VERSION_2_0_1, EPCISVersion.VERSION_2_1_0);
 
-    // EPCIS JSON accepts the 2.0 only.
-    private static final Set<EPCISVersion> JSON_VERSIONS = VERSION_2_0_FAMILY;
-
-    // XML has support for both the 1.2 and the 2.0 XSD
-    private static final Set<EPCISVersion> XML_VERSIONS = EnumSet.of(EPCISVersion.VERSION_1_2_0, EPCISVersion.VERSION_2_0_0, EPCISVersion.VERSION_2_0_1);
+    // XML also has the 1.2 XSD
+    private static final Set<EPCISVersion> XML_VERSIONS = EnumSet.of(EPCISVersion.VERSION_1_2_0, EPCISVersion.VERSION_2_0_0, EPCISVersion.VERSION_2_0_1, EPCISVersion.VERSION_2_1_0);
 
     private EPCISVersionSupport() {
     }
