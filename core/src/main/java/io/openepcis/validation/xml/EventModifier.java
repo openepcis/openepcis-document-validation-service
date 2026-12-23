@@ -37,6 +37,9 @@ public class EventModifier {
 
     public EventModifier(final ExecutorService executorService) {
         this.executorService = executorService;
+        // EPCIS needs no DTD, and an external one would make the server open files or web addresses
+        inputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        inputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
     }
 
     public EventModifier() {

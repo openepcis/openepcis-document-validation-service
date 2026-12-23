@@ -40,10 +40,11 @@ public abstract class AbstractXmlSchemaValidator implements Validator {
     private static final Map<String, Schema> SCHEMAS = new ConcurrentHashMap<>();
 
     private final String xsdFolder;
-    final String captureXsd;
-    final String queryXsd;
     private final int maxReportedErrors;
     private final EventModifier eventModifier = new EventModifier();
+
+    final String captureXsd;
+    final String queryXsd;
 
     /**
      * @param xsdFolder  classpath folder of one EPCIS version, for example xsd/2_0_0
@@ -109,12 +110,24 @@ public abstract class AbstractXmlSchemaValidator implements Validator {
      */
     protected javax.xml.validation.Validator newValidator(final Schema schema) {
         final javax.xml.validation.Validator validator = schema.newValidator();
+        forbidExternalAccess(validator);
+
         try {
             validator.setProperty(XERCES_LOCALE_PROPERTY, Locale.ROOT);
         } catch (SAXException e) {
             // another schema implementation without this property, keep its default messages
         }
         return validator;
+    }
+
+    // A document must never make the server open files or web addresses
+    private static void forbidExternalAccess(final javax.xml.validation.Validator validator){
+        try {
+            validator.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            validator.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        } catch (SAXException e){
+            throw new SchemaValidationException("The XML validator cannot block external access : " + e.getMessage(), e);
+        }
     }
 
     // Compiled on first use, then reused by every validator of this version
