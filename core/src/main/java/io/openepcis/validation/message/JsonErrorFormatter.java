@@ -71,7 +71,7 @@ public final class JsonErrorFormatter {
         // the index is appended here so a caller cannot get the bracket syntax wrong
         final String prefix = eventListPath + "[" + eventIndex + "]";
         // no document tree exists while streaming, the context carries what would be read from it
-        return format(null, messages, new EventContext(prefix, eventIndex, eventType));
+        return format(null, messages, new EventContext(prefix, eventIndex, TextLimits.value(eventType)));
     }
 
     private List<ValidationError> format(final JsonNode document,
@@ -273,11 +273,11 @@ public final class JsonErrorFormatter {
 
         error.setType(primary.getType()); // unchanged, the front end may switch on it
         error.setSchemaPath(primary.getSchemaLocation().toString()); // unchanged
-        error.setLocation(absolute(location, context)); // full document path even while streaming
+        error.setLocation(TextLimits.message(absolute(location, context))); // full document path even while streaming
 
         // the field name is the last path segment, except for required, additionalProperties and
         // propertyNames, where the path points at the parent and the name is in getProperty
-        error.setField(primary.getProperty() != null ? primary.getProperty() : lastSegment(location));
+        error.setField(TextLimits.value(primary.getProperty() != null ? primary.getProperty() : lastSegment(location)));
         error.setValue(plainValue(primary.getInstanceNode())); // the value sent, previously discarded
         applyEventContext(error, document, location, context);
 
@@ -287,7 +287,7 @@ public final class JsonErrorFormatter {
             error.setSuggestion(ValueSuggester.closest(error.getValue(), allowed)); // commons-text
         }
 
-        error.setMessage(renderMessage(primary, group, error, allowed));
+        error.setMessage(TextLimits.message(renderMessage(primary, group, error, allowed)));
         return error;
     }
 
@@ -534,6 +534,6 @@ public final class JsonErrorFormatter {
         if (node == null || node.isMissingNode() || node.isNull() || !node.isValueNode()) {
             return null;
         }
-        return node.asText();
+        return TextLimits.value(node.asText());
     }
 }
