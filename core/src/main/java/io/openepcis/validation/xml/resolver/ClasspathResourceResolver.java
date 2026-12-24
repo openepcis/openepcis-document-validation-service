@@ -20,6 +20,7 @@ import org.w3c.dom.ls.LSResourceResolver;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.URI;
 
 public class ClasspathResourceResolver implements LSResourceResolver {
 
@@ -37,7 +38,8 @@ public class ClasspathResourceResolver implements LSResourceResolver {
       final String systemId,
       final String baseURI) {
     final LSInputImpl input = new LSInputImpl();
-    final String path = base_path + "/" + systemId;
+    // GS1 writes "./EPCglobal.xsd", and a jar does not find a path that contains "./"
+    final String path = URI.create(base_path + "/" + systemId).normalize().toString();
     final InputStream stream = getClass().getClassLoader().getResourceAsStream(path);
 
     input.setPublicId(publicId);

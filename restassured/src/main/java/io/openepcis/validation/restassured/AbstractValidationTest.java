@@ -107,6 +107,13 @@ public abstract class AbstractValidationTest {
         assertEquals(200, response.getStatusCode());
     }
 
+    // The front ends load the schemas from the packaged jar, the core tests only from a folder
+    @Test
+    public void xmlAcceptsVersion210Test() throws Exception {
+        final String document = IOUtils.toString(Commons.getInputStream("2.0/EPCIS/XML/Capture/Documents/AssociationEvent.xml"), StandardCharsets.UTF_8);
+        assertEquals(200, post(ContentType.XML, "2.1.0", document).getStatusCode());
+    }
+
     @Test
     public void xmlStillAcceptsVersion200Test() {
         // the old value stays valid, so the new default does not break existing callers
