@@ -35,6 +35,14 @@ public class ValueSuggester {
         if (StringUtils.isBlank(wrongValue) || CollectionUtils.isEmpty(candidates)) {
             return null;
         }
+        // A full address such as https://ref.gs1.org/cbv/BizStep-shipping already names the value
+        final String name = nameOf(wrongValue);
+        for (final String candidate : candidates) {
+            if (name.equalsIgnoreCase(candidate)) {
+                return candidate;
+            }
+        }
+
         final String needle = wrongValue.toLowerCase(Locale.ROOT);
         final int needleLength = needle.length();
         final int maxDistance = Math.max(1, needleLength / 3);
@@ -56,6 +64,13 @@ public class ValueSuggester {
             }
         }
         return bestDistance <= maxDistance ? best : null;
+    }
+
+    /**
+     * The last part of a web address or URN, any other value is returned unchanged.
+     */
+    static String nameOf(final String value) {
+        return value.contains(":") ? value.substring(StringUtils.lastIndexOfAny(value, "-", "/", ":", "#") + 1) : value;
     }
 
     private ValueSuggester() {

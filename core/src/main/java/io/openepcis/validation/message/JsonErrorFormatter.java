@@ -303,6 +303,7 @@ public final class JsonErrorFormatter {
         final Map<String, String> values = new HashMap<>(); // one small map per reported error
         values.put("field", error.getField() == null ? "this field" : error.getField());
         values.put("value", error.getValue() == null ? "" : error.getValue());
+        values.put("name", error.getValue() == null ? "" : ValueSuggester.nameOf(error.getValue()));
         values.put("where", whereLabel(error));
         values.put("allowedCount", String.valueOf(allowed.size()));
         values.put("allowedSample", sample(allowed));

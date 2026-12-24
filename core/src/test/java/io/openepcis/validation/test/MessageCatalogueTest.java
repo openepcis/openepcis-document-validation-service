@@ -47,7 +47,7 @@ class MessageCatalogueTest {
 
     // Every placeholder the formatter is able to supply. Anything else is a typo.
     private static final Set<String> KNOWN_PLACEHOLDERS =
-            Set.of("field", "value", "reason", "where", "suggestion", "allowedCount", "allowedSample",
+            Set.of("field", "value", "name", "reason", "where", "suggestion", "allowedCount", "allowedSample",
                     "expected", "actual", "limit", "fields", "best", "reasons", "number", "type");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^}]*)}");
 

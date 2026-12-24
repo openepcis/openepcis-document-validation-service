@@ -146,6 +146,18 @@ class JsonValidationMessageTest {
     }
 
     @Test
+    @DisplayName("invalid: a full CBV name suggests the short standard value")
+    void fullCbvNameSuggestsShortValue() {
+        final String event = "{\"type\": \"ObjectEvent\", \"bizStep\": \"urn:epcglobal:cbv:bizstep:shipping\"}";
+        final ValidationError error = validate(new ByteArrayInputStream(event.getBytes(StandardCharsets.UTF_8))).stream()
+                .filter(candidate -> "bizStep".equals(candidate.getField()))
+                .findFirst().orElseThrow();
+
+        assertEquals("shipping", error.getSuggestion());
+        assertTrue(error.getMessage().endsWith("https://example.com/bizStep/shipping."), error.getMessage());
+    }
+
+    @Test
     @DisplayName("invalid: a wrong disposition suggests the closest standard disposition")
     void wrongDispositionSuggestsClosest() {
         final List<ValidationError> errors = validate(INVALID + "ObjectEvent_with_non_standard_disposition.json");
