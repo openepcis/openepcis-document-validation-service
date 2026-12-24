@@ -96,6 +96,8 @@ public class ValidationServlet extends HttpServlet {
 
             final List<ValidationError> validationErrors =
                     schemaValidator.validate(req.getInputStream(), contentType.get(), documentType, documentVersion.get())
+                            // On its own thread, else the time limit cannot end a validation that hangs
+                            .runSubscriptionOn(Thread::startVirtualThread)
                             .collect()
                             .asList()
                             .await()
