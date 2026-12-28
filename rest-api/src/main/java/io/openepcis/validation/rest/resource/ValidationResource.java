@@ -189,7 +189,6 @@ public class ValidationResource {
             @Valid InputStream body) {
 
         final String contentType = httpHeaders.getHeaderString(HttpHeaders.CONTENT_TYPE);
-        final String accept = httpHeaders.getHeaderString(HttpHeaders.ACCEPT);
         final EPCISDocumentType documentType = EPCISDocumentType.fromString(epcisDocumentSchema);
         final Optional<EPCISVersion> documentVersion = EPCISVersionSupport.parse(epcisVersion);
 
@@ -204,21 +203,20 @@ public class ValidationResource {
                 .runSubscriptionOn(managedExecutor)
                 .collect().asList()
                 .ifNoItem().after(validationTimeout).fail()
-                .<RestResponse<?>>map(validationErrors -> createValidationResponse(validationErrors, accept, documentVersion.get()))
+                .<RestResponse<?>>map(validationErrors -> createValidationResponse(validationErrors, documentVersion.get()))
                 .onFailure()
                 .recoverWithItem(this::createErrorResponse);
     }
 
     // Tells the caller which version was used, also when the request named none
-    private RestResponse<?> createValidationResponse(final List<ValidationError> errors, final String accept, final EPCISVersion version) {
+    private RestResponse<?> createValidationResponse(final List<ValidationError> errors, final EPCISVersion version) {
         if (errors.isEmpty()) {
             return RestResponse.ResponseBuilder.ok()
                     .header(EPCISVersionSupport.VERSION_HEADER, version.getVersion())
                     .build();
         }
 
-        final Object body = MediaType.APPLICATION_XML.equals(accept) ? new ValidationResult(errors) : errors;
-        return RestResponse.ResponseBuilder.create(Response.Status.BAD_REQUEST, body)
+        return RestResponse.ResponseBuilder.create(Response.Status.BAD_REQUEST, new ValidationResult(errors))
                 .header(EPCISVersionSupport.VERSION_HEADER, version.getVersion())
                 .build();
     }

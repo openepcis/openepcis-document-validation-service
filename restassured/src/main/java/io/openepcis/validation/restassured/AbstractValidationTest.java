@@ -196,6 +196,21 @@ public abstract class AbstractValidationTest {
         assertEquals(400, post(ContentType.XML, "2.0.1", "<!DOCTYPE a SYSTEM \"http://localhost/a.dtd\"><a/>").getStatusCode());
     }
 
+    // The value also holds a control character, which JSON allows and XML does not
+    @Test
+    public void errorsAreReturnedAsXmlWhenAskedTest() {
+        final Response response =
+                RestAssured.given()
+                        .contentType(ContentType.JSON)
+                        .accept(MediaType.APPLICATION_XML)
+                        .body("{\"type\": \"ObjectEvent\", \"action\": \"\u00fc\\u0001\"}")
+                        .when()
+                        .post(url());
+        assertEquals(400, response.getStatusCode());
+        assertTrue(response.getContentType().startsWith(MediaType.APPLICATION_XML));
+        assertTrue(response.xmlPath().getList("ValidationResult.errors.ValidationError.value").contains("\u00fc\uFFFD"));
+    }
+
     @Test
     public void jsonRejectsVersion12Test() {
         // EPCIS 1.2 has no JSON binding, so this must be refused, never checked against the 2.0 schema

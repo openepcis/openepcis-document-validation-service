@@ -15,20 +15,45 @@
  */
 package io.openepcis.validation.model.xml;
 
+import com.fasterxml.jackson.annotation.JsonValue;
 import io.openepcis.validation.model.ValidationError;
+import jakarta.xml.bind.JAXBContext;
+import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.annotation.XmlElement;
 import jakarta.xml.bind.annotation.XmlElementWrapper;
 import jakarta.xml.bind.annotation.XmlRootElement;
 import jakarta.xml.bind.annotation.XmlType;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.regex.Pattern;
 
 @XmlRootElement(name = "ValidationResult")
 @XmlType(name = "ValidationResult")
 public class ValidationResult {
+  // A JSON value may contain control characters, which would make the whole XML answer unreadable
+  private static final Pattern NOT_ALLOWED_IN_XML =
+      Pattern.compile("[^\\t\\n\\r\\x20-\\uD7FF\\uE000-\\uFFFD\\x{10000}-\\x{10FFFF}]");
+
   @XmlElementWrapper(name = "errors")
   @XmlElement(name = "ValidationError")
   private List<ValidationError> errors;
+
+  // Its own context, the one shared by the OpenEPCIS services does not know this class
+  private static final class XmlContext {
+    private static final JAXBContext INSTANCE = create();
+
+    private static JAXBContext create() {
+      try {
+        return JAXBContext.newInstance(ValidationResult.class);
+      } catch (JAXBException e) {
+        throw new IllegalStateException("Failed to prepare the XML form of the validation errors", e);
+      }
+    }
+  }
 
   public ValidationResult() {
   }
@@ -37,12 +62,24 @@ public class ValidationResult {
     this.errors = errors;
   }
 
+  // As JSON the answer is the plain list of errors
+  @JsonValue
   public List<ValidationError> getErrors() {
     return this.errors;
   }
 
   public void setErrors(List<ValidationError> errors) {
     this.errors = errors;
+  }
+
+  public void writeXml(final OutputStream output) throws IOException {
+    final StringWriter xml = new StringWriter();
+    try {
+      XmlContext.INSTANCE.createMarshaller().marshal(this, xml);
+      output.write(NOT_ALLOWED_IN_XML.matcher(xml.toString()).replaceAll("\uFFFD").getBytes(StandardCharsets.UTF_8));
+    } catch (JAXBException e) {
+      throw new IllegalStateException("Failed to write the validation errors as XML", e);
+    }
   }
 
   @Override

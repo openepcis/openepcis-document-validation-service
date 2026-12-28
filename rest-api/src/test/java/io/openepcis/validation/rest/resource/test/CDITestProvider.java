@@ -18,9 +18,13 @@ package io.openepcis.validation.rest.resource.test;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
+import io.openepcis.model.rest.ProblemResponseBody;
 import io.openepcis.validation.SchemaValidator;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Singleton;
+import jakarta.xml.bind.JAXBContext;
+import jakarta.xml.bind.JAXBException;
 
 public class CDITestProvider {
 
@@ -33,5 +37,12 @@ public class CDITestProvider {
         JsonSchemaFactory.builder(JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7))
             .jsonMapper(mapper)
             .build());
+  }
+
+  // Like the real services, whose shared context does not know our error classes
+  @Produces
+  @Singleton
+  public JAXBContext jaxbContext() throws JAXBException {
+    return JAXBContext.newInstance(ProblemResponseBody.class);
   }
 }

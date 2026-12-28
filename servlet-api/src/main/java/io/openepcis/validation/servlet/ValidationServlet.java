@@ -32,8 +32,6 @@ import jakarta.ws.rs.InternalServerErrorException;
 import jakarta.ws.rs.NotSupportedException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.xml.bind.JAXBException;
-import jakarta.xml.bind.Marshaller;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -61,9 +59,6 @@ public class ValidationServlet extends HttpServlet {
 
     @Inject
     ServletSupport servletSupport;
-
-    @Inject
-    Marshaller marshaller;
 
     // How long the blocking servlet path waits. Generally within 10s but kept 30s
     private static final Duration VALIDATION_TIMEOUT = Duration.ofSeconds(30);
@@ -116,12 +111,7 @@ public class ValidationServlet extends HttpServlet {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
 
             if (MediaType.APPLICATION_XML.equals(accept.get())) {
-                final ValidationResult validationResult = new ValidationResult(validationErrors);
-                try {
-                    marshaller.marshal(validationResult, resp.getOutputStream());
-                } catch (JAXBException e) {
-                    throw new RuntimeException(e);
-                }
+                new ValidationResult(validationErrors).writeXml(resp.getOutputStream());
             } else {
                 servletSupport.writeJson(resp, validationErrors);
             }
