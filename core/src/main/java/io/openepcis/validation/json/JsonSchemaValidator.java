@@ -44,6 +44,8 @@ import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -65,6 +67,8 @@ public class JsonSchemaValidator implements Validator {
             .build();
 
     private static final int PRESCAN_LIMIT = 65536;
+    // Only a document has these fields, an event or a query does not
+    private static final Set<String> DOCUMENT_FIELDS = Set.of(EPCIS.EPCIS_HEADER_IN_CAMEL_CASE, EPCIS.EPCIS_BODY_IN_CAMEL_CASE);
     private static final JsonErrorFormatter FORMATTER = new JsonErrorFormatter();
 
     private final ObjectMapper mapper;
@@ -116,7 +120,14 @@ public class JsonSchemaValidator implements Validator {
         final Multi<ValidationError> errors = Multi.createFrom().deferred(() -> {
             try {
                 final BufferedInputStream body = new BufferedInputStream(epcisInputData);
-                final String type = prescanType(body);
+                final byte[] start = firstPart(body);
+                final Map<String, String> fields = topLevelFields(start, EPCIS.TYPE);
+                final String type = fields.get(EPCIS.TYPE);
+
+                // JSON fields have no fixed order, so the type of a document may come after its events or be missing
+                if (!fields.containsKey(EPCIS.TYPE) && !Collections.disjoint(fields.keySet(), DOCUMENT_FIELDS)) {
+                    return streamDocument(body, queryRequested ? EPCIS.EPCIS_QUERY_DOCUMENT : EPCIS.EPCIS_DOCUMENT, start);
+                }
 
                 // there is no type EPCISDocument/EPCISQueryDocument: a literal query when one was asked for, else a document missing its type
                 if (type == null) {
@@ -125,7 +136,7 @@ public class JsonSchemaValidator implements Validator {
 
                 // if type is EPCISDocument/EPCISQueryDocument then use ObjectNodePublisher to stream and validate event-by-event from eventsList
                 if (EPCIS.EPCIS_DOCUMENT.equals(type) || EPCIS.EPCIS_QUERY_DOCUMENT.equals(type)) {
-                    return streamDocument(body, type);
+                    return streamDocument(body, type, start);
                 }
 
                 // If none match then treat is as bareEvent
@@ -140,40 +151,33 @@ public class JsonSchemaValidator implements Validator {
                 .recoverWithItem(failure -> malformed(ExceptionUtils.throwableOfType(failure, JsonProcessingException.class)));
     }
 
-    // Reads the initial token to find the top level type then revert so the further stream reads from start
-    private String prescanType(final BufferedInputStream body) throws IOException {
+    // Reads only the first part of the body, then rewinds so the validation reads from the start
+    private static byte[] firstPart(final BufferedInputStream body) throws IOException {
         body.mark(PRESCAN_LIMIT);
-        try (JsonParser parser = prescanFactory.createParser(body)) {
-            if (parser.nextToken() != JsonToken.START_OBJECT) {
-                return null;
-            }
-            int depth = 1;
+        final byte[] start = body.readNBytes(PRESCAN_LIMIT);
+        body.reset();
+        return start;
+    }
 
-            while (depth > 0) {
-                final JsonToken token = parser.nextToken();
-                if (token == null) {
-                    return null;
-                }
-
-                if (token == JsonToken.FIELD_NAME) {
-                    if (depth == 1 && EPCIS.TYPE.equals(parser.currentName())) {
-                        parser.nextToken();
-                        // only the top level type counts
-                        return parser.getValueAsString();
+    // The top level fields found in the first part, up to and including the field to stop at
+    private Map<String, String> topLevelFields(final byte[] start, final String stopAt) {
+        final Map<String, String> fields = new HashMap<>();
+        try (JsonParser parser = prescanFactory.createParser(start)) {
+            if (parser.nextToken() == JsonToken.START_OBJECT) {
+                while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                    final String name = parser.currentName();
+                    parser.nextToken();
+                    fields.put(name, parser.getValueAsString());
+                    if (name.equals(stopAt)) {
+                        break;
                     }
-                } else if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY) {
-                    depth++;
-                } else if (token == JsonToken.END_OBJECT || token == JsonToken.END_ARRAY) {
-                    depth--;
+                    parser.skipChildren();
                 }
             }
-            return null;
-        } catch (Exception exception) {
-            return null;
-        } finally {
-            // hand the untouched stream on
-            body.reset();
+        } catch (IOException endOfFirstPart) {
+            // expected for a large document, and broken JSON is reported by the validation itself
         }
+        return fields;
     }
 
     //  A single object: a literal query, or one bare event. Never an event list.
@@ -184,7 +188,7 @@ public class JsonSchemaValidator implements Validator {
     }
 
     // Stream EPCISDocument/EPCISQueryDocument to validate event-by-event from eventsList
-    private Multi<ValidationError> streamDocument(final InputStream body, final String documentType) throws IOException {
+    private Multi<ValidationError> streamDocument(final InputStream body, final String documentType, final byte[] start) throws IOException {
         // Path to read get the eventsList
         final String eventListPath = EPCIS.EPCIS_QUERY_DOCUMENT.equals(documentType) ? EPCIS.QUERY_EVENT_LIST_PATH : EPCIS.CAPTURE_EVENT_LIST_PATH;
         final JsonSchema documentSchema = schema(schemas.document);
@@ -209,8 +213,8 @@ public class JsonSchemaValidator implements Validator {
                                     ? validateHeader(node, documentSchema)
                                     : validateEvent(node, eventSchema, eventListPath, nextEvent.getAndIncrement()));
                 })
-                // no header means no @context, even when events came through
-                .onCompletion().continueWith(() -> headerSeen.get() ? List.<ValidationError>of() : List.of(unreadable()))
+                // no header means a required field is missing, even when events came through
+                .onCompletion().continueWith(() -> headerSeen.get() ? List.<ValidationError>of() : List.of(unreadable(start)))
                 // one more than we show, which is what proves more exist without counting
                 .select().first(maxReportedErrors)
                 // that extra one is dropped, it only served as proof that there were more than the limit, so report a single limitExceeded error instead
@@ -268,14 +272,17 @@ public class JsonSchemaValidator implements Validator {
     }
 
     // The parser produced nothing so was unable to read the documents report it instead of reporting a clean document.
-    private ValidationError unreadable() {
+    private ValidationError unreadable(final byte[] start) {
+        final Set<String> found = topLevelFields(start, null).keySet();
+        final List<String> missing = EPCIS.REQUIRED_DOCUMENT_FIELDS.stream().filter(field -> !found.contains(field)).toList();
+
         final ValidationError error = new ValidationError();
         error.setType("required");
         error.setLocation("$");
-        error.setField("@context");
-        error.setMessage(MessageTemplates.hasKeyword("document.unreadable")
-                ? MessageTemplates.keyword("document.unreadable")
-                : "The document could not be read. Check that @context is present.");
+        error.setField(String.join(", ", missing));
+        error.setMessage(MessageTemplates.render(
+                MessageTemplates.keyword("document.unreadable"),
+                Map.of("fields", String.join(" and ", missing))));
         return error;
     }
 

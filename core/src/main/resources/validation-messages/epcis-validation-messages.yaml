@@ -288,8 +288,8 @@ keywords:
   # Appended as the final entry when the list was capped
   limit.exceeded: 'Validation stopped after {limit} problems. This document has more, so the list above is not complete. Fix these first, then validate again.'
 
-  # Emitted when the parser found no document header (no @context), so an unreadable document is never reported clean.
-  document.unreadable: 'The document could not be read. Check that @context is present.'
+  # Emitted when the parser found no document header (a required field is missing), so an unreadable document is never reported clean.
+  document.unreadable: 'The document could not be read. Check that the document has {fields}.'
 
   # Emitted when the document is not valid JSON at all, together with the line and column
   document.malformed: 'The document is not valid JSON: {reason}'
