@@ -73,17 +73,10 @@ class AllDocumentsTest {
             "2.0/EPCIS/XML/Capture/Documents/JumbledFieldsOrder.xml",
             "2.0/EPCIS/XML/Query/JumbledFieldsOrder.xml");
 
-    // Valid in 2.0, refused by the stricter 2.1 schemas
+    // Valid in 2.0, refused by 2.1, which removed persistentDisposition from AggregationEvent
     private static final Set<String> REFUSED_BY_2_1 = Set.of(
             "2.0/EPCIS/JSON/Capture/Documents/AggregationEvent_with_persistentDisposition.json",
-            "2.0/EPCIS/JSON/Capture/Documents/AggregationEvent_with_sensorData.json",
-            "2.0/EPCIS/JSON/Capture/Documents/Combination_of_different_event.json",
-            "2.0/EPCIS/JSON/Capture/Documents/SensorData_with_combined_events.json",
-            "2.0/EPCIS/JSON/Query/Combination_of_different_event.json",
-            "2.0/EPCIS/JSON/Query/Queries/SimpleEventQuery.json",
-            "2.0/EPCIS/JSON/Query/SensorData_with_combined_events.json",
-            "2.0/EPCIS/XML/Capture/Documents/AggregationEvent_with_persistentDisposition.xml",
-            "2.0/EPCIS/XML/Query/Documents/QueryResultsDocument.xml");
+            "2.0/EPCIS/XML/Capture/Documents/AggregationEvent_with_persistentDisposition.xml");
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final JsonSchemaFactory schemaFactory =
