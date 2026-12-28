@@ -11,9 +11,11 @@ quarkus:
       # reject large documents over 30MB if needed config it
       max-body-size: ${QUARKUS_HTTP_LIMITS_MAX_BODY_SIZE:30M}
     cors:
-      ~: true
+      enabled: true
       methods: GET,POST,OPTIONS
       origins: "/.*/"
+      # Lets a browser page read which version was used
+      exposed-headers: GS1-EPCIS-Version
     port: 9000
 
   locales: en
