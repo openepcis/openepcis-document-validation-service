@@ -37,10 +37,14 @@ public class EventModifier {
 
     public EventModifier(final ExecutorService executorService) {
         this.executorService = executorService;
+        // EPCIS needs no DTD, and an external one would make the server open files or web addresses
+        inputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        inputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
     }
 
     public EventModifier() {
-        this(Executors.newWorkStealingPool());
+        // A virtual thread ends with its task, a pool per validator stayed behind
+        this(Executors.newVirtualThreadPerTaskExecutor());
     }
 
     public InputStream modifyEvent(final InputStream input) {
@@ -91,7 +95,7 @@ public class EventModifier {
 
             executorService.execute(
                     () -> {
-                        try {
+                        try (pipedOutputStream) {
                             XMLStreamWriter writer = outputFactory.createXMLStreamWriter(pipedOutputStream);
 
                             writer.writeStartDocument();
@@ -114,15 +118,8 @@ public class EventModifier {
                             writer.writeEndElement(); // end EPCISDocument
 
                             writer.writeEndDocument();
-                            pipedOutputStream.close();
                         } catch (Exception e) {
-                            try {
-                                pipedOutputStream.write(e.getMessage().getBytes());
-                                pipedOutputStream.close();
-                                throw new SchemaValidationException("Exception occurred during the adding of document wrapper to EPCIS event : " + e.getMessage(), e);
-                            } catch (IOException ex) {
-                                throw new SchemaValidationException("Exception occurred during the adding of document wrapper to EPCIS event : " + ex.getMessage(), ex);
-                            }
+                            // The event is broken XML. The stream ends here, so the validator reports it as incomplete.
                         }
                     });
             return pipe;

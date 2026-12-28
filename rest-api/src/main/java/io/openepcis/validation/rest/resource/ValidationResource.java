@@ -49,6 +49,7 @@ import org.jboss.resteasy.reactive.RestResponse;
 
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
 @Path("/api")
@@ -135,7 +136,7 @@ public class ValidationResource {
     @Path("events/validate")
     @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, "application/problem+json"})
     @RequestBody(
-            description = "Validate EPCIS 2.0 JSON/JSON-LD/XML or EPCIS 1.2 XML document.",
+            description = "Validate EPCIS 2.1 or 2.0 JSON/JSON-LD/XML or EPCIS 1.2 XML document.",
             content = {
                     @Content(
                             mediaType = MediaType.APPLICATION_JSON,
@@ -173,11 +174,11 @@ public class ValidationResource {
     public Uni<RestResponse<?>> validateEvents(
             @Parameter(
                     name = EPCISVersionSupport.VERSION_HEADER,
-                    description = "EPCIS version of the payload. JSON/JSON-LD (2.0.1 and 2.0.0) and XML (2.0.1, 2.0.0 and 1.2.0) ",
-                    schema = @Schema(type = SchemaType.STRING, enumeration = {"2.0.1", "2.0.0", "1.2.0"}, defaultValue = "2.0.1"),
+                    description = "EPCIS version the document is validated against. JSON/JSON-LD: 2.1.0, 2.0.1 and 2.0.0. XML: also 1.2.0.",
+                    // Annotations need fixed values, SupportedVersionsTest compares them with EPCISVersionSupport
+                    schema = @Schema(type = SchemaType.STRING, enumeration = {"2.1.0", "2.0.1", "2.0.0", "1.2.0"}, defaultValue = "2.0.1"),
                     in = ParameterIn.HEADER)
             @RestHeader(value = EPCISVersionSupport.VERSION_HEADER)
-            @DefaultValue("2.0.1")
             String epcisVersion,
 
             @QueryParam("epcisDocumentSchema")
@@ -188,7 +189,6 @@ public class ValidationResource {
             @Valid InputStream body) {
 
         final String contentType = httpHeaders.getHeaderString(HttpHeaders.CONTENT_TYPE);
-        final String accept = httpHeaders.getHeaderString(HttpHeaders.ACCEPT);
         final EPCISDocumentType documentType = EPCISDocumentType.fromString(epcisDocumentSchema);
         final Optional<EPCISVersion> documentVersion = EPCISVersionSupport.parse(epcisVersion);
 
@@ -203,18 +203,22 @@ public class ValidationResource {
                 .runSubscriptionOn(managedExecutor)
                 .collect().asList()
                 .ifNoItem().after(validationTimeout).fail()
-                .chain(validationErrors -> {
-                    if (validationErrors.isEmpty()) {
-                        return Uni.createFrom().item(RestResponse.ok());
-                    }
-
-                    if (MediaType.APPLICATION_XML.equals(accept)) {
-                        return Uni.createFrom().item(RestResponse.status(Response.Status.BAD_REQUEST, new ValidationResult(validationErrors)));
-                    }
-                    return Uni.createFrom().item(RestResponse.status(Response.Status.BAD_REQUEST, validationErrors));
-                })
+                .<RestResponse<?>>map(validationErrors -> createValidationResponse(validationErrors, documentVersion.get()))
                 .onFailure()
                 .recoverWithItem(this::createErrorResponse);
+    }
+
+    // Tells the caller which version was used, also when the request named none
+    private RestResponse<?> createValidationResponse(final List<ValidationError> errors, final EPCISVersion version) {
+        if (errors.isEmpty()) {
+            return RestResponse.ResponseBuilder.ok()
+                    .header(EPCISVersionSupport.VERSION_HEADER, version.getVersion())
+                    .build();
+        }
+
+        return RestResponse.ResponseBuilder.create(Response.Status.BAD_REQUEST, new ValidationResult(errors))
+                .header(EPCISVersionSupport.VERSION_HEADER, version.getVersion())
+                .build();
     }
 
     private RestResponse<ProblemResponseBody> createErrorResponse(Throwable throwable) {

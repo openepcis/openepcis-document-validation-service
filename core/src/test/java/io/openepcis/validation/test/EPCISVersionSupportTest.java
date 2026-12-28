@@ -106,10 +106,9 @@ class EPCISVersionSupportTest {
     }
 
     @Test
-    void nothingAcceptsVersion210Yet() {
-        // GS1 has published no 2.1.0 schemas; delete this once xsd/2_1_0 is bundled
-        assertFalse(EPCISVersionSupport.supportedFor(JSON).contains(VERSION_2_1_0));
-        assertFalse(EPCISVersionSupport.supportedFor(XML).contains(VERSION_2_1_0));
+    void jsonAndXmlAcceptVersion210() {
+        assertTrue(EPCISVersionSupport.supportedFor(JSON).contains(VERSION_2_1_0));
+        assertTrue(EPCISVersionSupport.supportedFor(XML).contains(VERSION_2_1_0));
     }
 
     @ParameterizedTest(name = "unknown media type [{0}] supports nothing")

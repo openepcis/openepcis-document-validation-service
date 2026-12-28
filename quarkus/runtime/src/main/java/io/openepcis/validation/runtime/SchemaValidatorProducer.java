@@ -27,6 +27,7 @@ import jakarta.enterprise.context.Initialized;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 
 @RegisterForReflection
 @ApplicationScoped
@@ -47,7 +48,9 @@ public class SchemaValidatorProducer {
         this.mapper = mapper;
     }
 
+    // One factory for the application, it holds the loaded JSON schemas
     @Produces
+    @Singleton
     public JsonSchemaFactory jsonSchemaFactory() {
         return JsonSchemaFactory.builder(JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7))
                 .jsonNodeReader(JsonNodeReader.builder().jsonMapper(mapper).build())

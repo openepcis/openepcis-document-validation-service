@@ -17,6 +17,7 @@ package io.openepcis.validation.xml;
 
 import io.openepcis.validation.config.ValidationDefaults;
 import io.openepcis.validation.message.MessageTemplates;
+import io.openepcis.validation.message.TextLimits;
 import io.openepcis.validation.message.ValueSuggester;
 import io.openepcis.validation.model.ValidationError;
 import org.apache.commons.lang3.StringUtils;
@@ -162,6 +163,18 @@ public class XmlErrorHandler implements ErrorHandler {
         if (error.getSuggestion() == null && error.getValue() != null && error.getAllowedValues() != null) {
             error.setSuggestion(ValueSuggester.closest(error.getValue(), error.getAllowedValues()));
         }
+        shorten(error);
+    }
+
+    // Xerces repeats the whole value in its message, so both are cut
+    private void shorten(final ValidationError error) {
+        final String value = error.getValue();
+        if (StringUtils.isNotEmpty(value)) {
+            error.setMessage(error.getMessage().replace(value, TextLimits.value(value)));
+            error.setValue(TextLimits.value(value));
+        }
+        error.setField(TextLimits.value(error.getField()));
+        error.setMessage(TextLimits.message(error.getMessage()));
     }
 
     private String firstGroup(final Pattern pattern, final String raw) {

@@ -31,10 +31,10 @@ import java.util.regex.Pattern;
 public class ValidationError {
     @XmlElement
     private String type;
-    // XML only: line number in submitted document
+    // Line number in the submitted document. For JSON only when it is not valid JSON at all
     @XmlElement
     private Integer line;
-    // XML only: column number of the error
+    // Column number, set together with the line
     @XmlElement
     private Integer column;
     // JSON only: problem in document like $.epcisBody.eventList[5].bizStep

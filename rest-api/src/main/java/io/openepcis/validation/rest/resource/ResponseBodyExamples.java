@@ -22,33 +22,29 @@ public interface ResponseBodyExamples {
             [
               {
                 "type": "required",
-                "line": "#/definitions/Event/required",
-                "column": "$.epcisBody.eventList[0]",
-                "message": "$.epcisBody.eventList[0].eventTimeZoneOffset: is missing but it is required"
-              },
-              {
-                "type": "required",
-                "line": "#/definitions/ObjectEvent/allOf/required",
-                "column": "$.epcisBody.eventList[0]",
-                "message": "$.epcisBody.eventList[0].action: is missing but it is required"
+                "location": "$.epcisBody.eventList[0]",
+                "schemaPath": "https://ref.gs1.org/standards/epcis/2.0.1/epcis-json-schema.json#/definitions/Event/required",
+                "message": "eventTimeZoneOffset is required but missing in event 1 (ObjectEvent).",
+                "field": "eventTimeZoneOffset",
+                "eventIndex": 0,
+                "eventType": "ObjectEvent"
               }
             ]""";
 
   String RESPONSE_400_VALIDATION_ERRORS_XML =
       """
             <ValidationResult>
-            	<errors>
-            		<ValidationError type="required">
-            			<line>#/definitions/Event/required</line>
-            			<column>$.epcisBody.eventList[0]</column>
-            			<message>$.epcisBody.eventList[0].eventTimeZoneOffset: is missing but it is required</message>
-            		</ValidationError>
-            		<ValidationError type="required">
-            			<line>#/definitions/ObjectEvent/allOf/required</line>
-            			<column>$.epcisBody.eventList[0]</column>
-            			<message>$.epcisBody.eventList[0].action: is missing but it is required</message>
-            		</ValidationError>
-            	</errors>
+              <errors>
+                <ValidationError>
+                  <type>required</type>
+                  <eventIndex>0</eventIndex>
+                  <eventType>ObjectEvent</eventType>
+                  <location>$.epcisBody.eventList[0]</location>
+                  <schemaPath>https://ref.gs1.org/standards/epcis/2.0.1/epcis-json-schema.json#/definitions/Event/required</schemaPath>
+                  <message>eventTimeZoneOffset is required but missing in event 1 (ObjectEvent).</message>
+                  <field>eventTimeZoneOffset</field>
+                </ValidationError>
+              </errors>
             </ValidationResult>""";
   String RESPONSE_401_UNAUTHORIZED_REQUEST =
       """

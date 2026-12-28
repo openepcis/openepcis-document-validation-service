@@ -17,7 +17,7 @@ package io.openepcis.validation.exception;
 
 /**
  * Thrown when the caller asks for an EPCIS version this service cannot validate against.
- * for example EPCIS 1.2 as JSON, or 2.1.0 before its schemas are bundled.
+ * for example EPCIS 1.2 as JSON.
  */
 public class UnsupportedEPCISVersionException extends UnsupportedOperationException {
 

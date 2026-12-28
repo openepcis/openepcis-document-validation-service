@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:rfc7807="urn:ietf:rfc:7807" targetNamespace="urn:ietf:rfc:7807" elementFormDefault="qualified" attributeFormDefault="unqualified" version="1.0">
+
+  <!-- RFC 7807 also allows extension members in the urn:ietf:rfc:7807 namespace.
+       XSD 1.0 cannot express that next to the optional members (Unique Particle Attribution),
+       so EPCIS-specific extension members SHALL use their own namespace. -->
+  <xsd:element name="problem" type="rfc7807:problem"/>
+
+  <xsd:complexType name="problem">
+    <xsd:sequence>
+      <xsd:element name="type" type="xsd:anyURI" minOccurs="0" maxOccurs="1" />
+      <xsd:element name="title" type="xsd:string" minOccurs="0" maxOccurs="1" />
+      <xsd:element name="status" type="xsd:positiveInteger" minOccurs="0" maxOccurs="1" />
+      <xsd:element name="detail" type="xsd:string" minOccurs="0" maxOccurs="1" />
+      <xsd:element name="instance" type="xsd:anyURI" minOccurs="0" maxOccurs="1" />
+      <xsd:any namespace="##other" processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
+    </xsd:sequence>
+    <xsd:anyAttribute processContents="lax"/>
+  </xsd:complexType>
+
+</xsd:schema>

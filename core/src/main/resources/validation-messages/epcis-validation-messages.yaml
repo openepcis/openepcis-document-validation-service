@@ -57,6 +57,7 @@
 #
 #   {field}          name of the offending field, for example bizStep
 #   {value}          the value the user actually sent
+#   {name}           the same value, for a web address only its last part
 #   {where}          friendly position, for example "event 6 (TransformationEvent)"
 #   {suggestion}     " Did you mean ...?" when a close match exists, else empty
 #   {allowedCount}   how many values the standard allows at this place
@@ -104,10 +105,10 @@ schemaLocations:
   #  here replaces both of them with a single sentence that explains the choice.
   # ---------------------------------------------------------------------------
 
-  "#/definitions/bizStep": '"{value}" is not a standard EPCIS business step for {field} in {where}.{suggestion} Use one of the {allowedCount} standard steps ({allowedSample}), or, for a step of your own, a full web address such as https://example.com/bizStep/{value}.'
+  "#/definitions/bizStep": '"{value}" is not a standard EPCIS business step for {field} in {where}.{suggestion} Use one of the {allowedCount} standard steps ({allowedSample}), or, for a step of your own, a full web address such as https://example.com/bizStep/{name}.'
 
   # Also covers persistentDisposition, whose set and unset entries reuse this definition.
-  "#/definitions/disposition": '"{value}" is not a standard EPCIS disposition for {field} in {where}.{suggestion} Use one of the {allowedCount} standard dispositions ({allowedSample}), or, for a disposition of your own, a full web address such as https://example.com/disposition/{value}.'
+  "#/definitions/disposition": '"{value}" is not a standard EPCIS disposition for {field} in {where}.{suggestion} Use one of the {allowedCount} standard dispositions ({allowedSample}), or, for a disposition of your own, a full web address such as https://example.com/disposition/{name}.'
 
   "#/definitions/bizTransaction-type": '"{value}" is not a standard EPCIS business transaction type for {field} in {where}.{suggestion} Use one of the {allowedCount} standard types ({allowedSample}), or a full web address of your own.'
 
@@ -133,7 +134,7 @@ schemaLocations:
   #  when the enum branch did not report anything.
   # ---------------------------------------------------------------------------
 
-  "#/definitions/vocab-other-uri": '{field} in {where} must be either a standard EPCIS value or a full web address of your own, for example https://example.com/vocabulary/{value}. It cannot be a plain word. You sent "{value}".'
+  "#/definitions/vocab-other-uri": '{field} in {where} must be either a standard EPCIS value or a full web address of your own, for example https://example.com/vocabulary/{name}. It cannot be a plain word. You sent "{value}".'
 
   "#/definitions/vocab-uri": '{field} in {where} must be a recognised EPCIS name or a full web address. You sent "{value}".'
 
@@ -287,8 +288,11 @@ keywords:
   # Appended as the final entry when the list was capped
   limit.exceeded: 'Validation stopped after {limit} problems. This document has more, so the list above is not complete. Fix these first, then validate again.'
 
-  # Emitted when the parser found no document header (no @context), so an unreadable document is never reported clean.
-  document.unreadable: 'The document could not be read. Check that @context is present.'
+  # Emitted when the parser found no document header (a required field is missing), so an unreadable document is never reported clean.
+  document.unreadable: 'The document could not be read. Check that the document has {fields}.'
+
+  # Emitted when the document is not valid JSON at all, together with the line and column
+  document.malformed: 'The document is not valid JSON: {reason}'
 
 # =============================================================================
 #  REUSABLE SENTENCE PIECES

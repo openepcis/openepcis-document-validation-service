@@ -16,6 +16,7 @@
 package io.openepcis.validation.restassured;
 
 import io.openepcis.constants.EPCIS;
+import io.openepcis.constants.EPCISVersion;
 import io.openepcis.resources.util.Commons;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
@@ -28,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public abstract class AbstractValidationTest {
 
@@ -105,6 +107,13 @@ public abstract class AbstractValidationTest {
         assertEquals(200, response.getStatusCode());
     }
 
+    // The front ends load the schemas from the packaged jar, the core tests only from a folder
+    @Test
+    public void xmlAcceptsVersion210Test() throws Exception {
+        final String document = IOUtils.toString(Commons.getInputStream("2.0/EPCIS/XML/Capture/Documents/AssociationEvent.xml"), StandardCharsets.UTF_8);
+        assertEquals(200, post(ContentType.XML, "2.1.0", document).getStatusCode());
+    }
+
     @Test
     public void xmlStillAcceptsVersion200Test() {
         // the old value stays valid, so the new default does not break existing callers
@@ -150,8 +159,8 @@ public abstract class AbstractValidationTest {
     }
 
     @Test
-    public void missingVersionHeaderDefaultsTo201Test() {
-        // no header at all still validates, using the default
+    public void missingVersionHeaderUsesDefaultTest() {
+        // no header at all still validates, and the answer names the version that was used
         final Response response =
                 RestAssured.given()
                         .contentType(MediaType.APPLICATION_XML)
@@ -161,6 +170,45 @@ public abstract class AbstractValidationTest {
                         .when()
                         .post(url());
         assertEquals(200, response.getStatusCode());
+        assertEquals(EPCISVersion.DEFAULT.getVersion(), response.getHeader("GS1-EPCIS-Version"));
+    }
+
+    @Test
+    public void answerWithErrorsNamesTheVersionTest() {
+        final Response response = post(ContentType.JSON, "2.0.0", "{}");
+        assertEquals(400, response.getStatusCode());
+        assertEquals("2.0.0", response.getHeader("GS1-EPCIS-Version"));
+    }
+
+    @Test
+    public void brokenDocumentIsReportedWithItsLineTest() {
+        final Response json = post(ContentType.JSON, "2.0.1", "{\n\"type\": \"ObjectEvent\"\n\"action\": \"ADD\"}");
+        assertEquals(400, json.getStatusCode());
+        assertEquals(3, json.jsonPath().getInt("[0].line"));
+
+        final Response xml = post(ContentType.XML, "2.0.1", "<a>\n</b>");
+        assertEquals(400, xml.getStatusCode());
+        assertTrue(xml.jsonPath().getList("line").contains(2));
+    }
+
+    @Test
+    public void externalDtdIsRefusedTest() {
+        assertEquals(400, post(ContentType.XML, "2.0.1", "<!DOCTYPE a SYSTEM \"http://localhost/a.dtd\"><a/>").getStatusCode());
+    }
+
+    // The value also holds a control character, which JSON allows and XML does not
+    @Test
+    public void errorsAreReturnedAsXmlWhenAskedTest() {
+        final Response response =
+                RestAssured.given()
+                        .contentType(ContentType.JSON)
+                        .accept(MediaType.APPLICATION_XML)
+                        .body("{\"type\": \"ObjectEvent\", \"action\": \"\u00fc\\u0001\"}")
+                        .when()
+                        .post(url());
+        assertEquals(400, response.getStatusCode());
+        assertTrue(response.getContentType().startsWith(MediaType.APPLICATION_XML));
+        assertTrue(response.xmlPath().getList("ValidationResult.errors.ValidationError.value").contains("\u00fc\uFFFD"));
     }
 
     @Test
@@ -194,18 +242,32 @@ public abstract class AbstractValidationTest {
     }
 
     @Test
-    public void version210IsRejectedUntilItShipsTest() {
-        // 2.1.0 already exists in the shared enum; delete this test when the 2.1 schemas are bundled
-        final Response response =
-                RestAssured.given()
-                        .contentType(MediaType.APPLICATION_XML)
-                        .accept(ContentType.JSON)
-                        .header("GS1-EPCIS-Version", "2.1.0")
-                        .queryParam("epcisDocumentSchema", EPCIS.CAPTURE)
-                        .body(Commons.getInputStream("2.0/EPCIS/XML/Capture/Documents/AssociationEvent.xml"))
-                        .when()
-                        .post(url());
-        assertEquals(415, response.getStatusCode());
+    public void headerSelectsVersion210Test() {
+        // masterDataAvailableFor is new in 2.1, so the same document is refused by 2.0.1
+        assertEquals(200, statusOfDocumentWithMasterDataAvailableFor("2.1.0"));
+        assertEquals(400, statusOfDocumentWithMasterDataAvailableFor("2.0.1"));
     }
 
+    private int statusOfDocumentWithMasterDataAvailableFor(final String version) {
+        return RestAssured.given()
+                .contentType(ContentType.JSON)
+                .accept(ContentType.JSON)
+                .header("GS1-EPCIS-Version", version)
+                .queryParam("epcisDocumentSchema", EPCIS.CAPTURE)
+                .body(Commons.getInputStream("2.1/EPCIS/JSON/Capture/Documents/ObjectEvent_with_masterDataAvailableFor.json"))
+                .when()
+                .post(url())
+                .getStatusCode();
+    }
+
+    private Response post(final ContentType contentType, final String version, final String body) {
+        return RestAssured.given()
+                .contentType(contentType)
+                .accept(ContentType.JSON)
+                .header("GS1-EPCIS-Version", version)
+                .queryParam("epcisDocumentSchema", EPCIS.CAPTURE)
+                .body(body)
+                .when()
+                .post(url());
+    }
 }
