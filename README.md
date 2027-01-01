@@ -101,7 +101,7 @@ For a Quarkus application, add the extension. It provides the `SchemaValidator` 
 </dependency>
 ```
 
-EPCIS 2.1 needs a release newer than 0.9.7. To get the HTTP endpoint as well, add `openepcis-document-validation-rest-api` or, for a plain servlet, `openepcis-document-validation-servlet-api` (both with groupId `io.openepcis`).
+EPCIS 2.1 is a draft, not ratified as of 01/2027; validating against it needs a release of this service newer than 0.9.7. To get the HTTP endpoint as well, add `openepcis-document-validation-rest-api` or, for a plain servlet, `openepcis-document-validation-servlet-api` (both with groupId `io.openepcis`).
 
 Calling the validator directly:
 

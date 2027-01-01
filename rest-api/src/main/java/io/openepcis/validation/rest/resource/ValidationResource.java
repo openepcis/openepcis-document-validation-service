@@ -136,7 +136,7 @@ public class ValidationResource {
     @Path("events/validate")
     @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, "application/problem+json"})
     @RequestBody(
-            description = "Validate EPCIS 2.1 or 2.0 JSON/JSON-LD/XML or EPCIS 1.2 XML document.",
+            description = "Validate EPCIS 2.1 or 2.0 JSON/JSON-LD/XML or EPCIS 1.2 XML document. EPCIS 2.1 is a draft, not ratified as of 01/2027.",
             content = {
                     @Content(
                             mediaType = MediaType.APPLICATION_JSON,
